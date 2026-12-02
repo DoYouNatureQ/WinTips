@@ -4,70 +4,70 @@
 
 # WinTips
 
-Windows 键盘状态提示工具
+A keyboard state indicator for Windows
 
 [![Release](https://img.shields.io/github/v/release/DoYouNatureQ/WinTips?style=flat-square&color=0078D4&label=release)](https://github.com/DoYouNatureQ/WinTips/releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square)](#安装)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?style=flat-square)](#installation)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/download)
 
-简体中文 | [English](README.en.md)
+[简体中文](README.zh.md) | English
 
 </div>
 
-<img src="promo/wintips-promo.png" width="100%" alt="WinTips 浮窗与大写锁定提示">
+<img src="promo/wintips-promo-en.png" width="100%" alt="WinTips flyout showing Caps Lock On">
 
-按下 Caps Lock、Num Lock、Scroll Lock、Insert，或复制、粘贴、剪切时，WinTips 从屏幕边缘滑出一个亚克力浮窗报告状态，随后自动淡出。程序常驻托盘，无主窗口、不联网、无第三方依赖。
+When you press Caps Lock, Num Lock, Scroll Lock or Insert, or copy, paste or cut, WinTips slides an acrylic flyout in from the screen edge and reports the key state or the action, then fades out on its own. The app lives in the tray, has no main window, makes no network requests, and has no third-party dependencies.
 
-## 功能
+## Features
 
-- **锁定键** — Caps Lock、Num Lock、Scroll Lock 切换时显示开关状态
-- **Insert** — 单独按下时提示（Windows 不维护该键的开关状态）
-- **剪贴板** — Ctrl+C / V / X 显示图标，连续操作以 `×N` 计数
-- **输入法**（默认关闭）— 切换输入语言或中英文模式后显示结果
-- **外观** — 跟随系统深浅色、强调色与 DPI；大小、不透明度、动画速度、显示时长可调
-- **定位** — 两轴吸附，也可拖拽至任意位置；默认跟随焦点显示器
-- **界面** — 八种界面语言；内置 HarmonyOS Sans SC，可换用系统字体
+- **Lock keys** — reports the on/off state of Caps Lock, Num Lock and Scroll Lock
+- **Insert** — reports a single press as an event (Windows does not track an on/off state for this key)
+- **Clipboard** — shows an icon for Ctrl+C / V / X, with an `×N` badge counting consecutive actions
+- **Input method** (off by default) — reports the input language or the Chinese/English mode after a switch
+- **Appearance** — follows the system theme, accent color and DPI; size, opacity, animation speed and duration are adjustable
+- **Placement** — snaps on two axes, or can be dragged anywhere; follows the focused display by default
+- **UI** — eight languages; HarmonyOS Sans SC embedded, or any installed font
 
-## 安装
+## Installation
 
-支持 Windows 10 1809 及以上与 Windows 11，仅 x64。发布版为自包含单文件，无需 .NET 运行时，也不需要管理员权限。
+Supports Windows 10 1809 and later, and Windows 11; x64 only. Release builds are self-contained single files, so no .NET runtime is required and no administrator rights are needed.
 
-- **Microsoft Store**：[apps.microsoft.com/detail/9nj5xdw5pd79](https://apps.microsoft.com/detail/9nj5xdw5pd79)，由商店负责更新。
-- **安装包**：从 [Releases](https://github.com/DoYouNatureQ/WinTips/releases/latest) 下载 `WinTipsSetup-<版本>.exe`，按当前用户安装，不触发 UAC。
-- **便携版**：单个 `WinTips.exe`，放到任意目录运行。
-- **Windhawk 模组**：[WinTips OSD](https://windhawk.net/mods/wintips-osd)，详见 [Windhawk/README.md](Windhawk/README.md)。与独立版不要同时设置开机启动。
+- **Microsoft Store**: [apps.microsoft.com/detail/9nj5xdw5pd79](https://apps.microsoft.com/detail/9nj5xdw5pd79); updates are delivered by the Store.
+- **Installer**: download `WinTipsSetup-<version>.exe` from [Releases](https://github.com/DoYouNatureQ/WinTips/releases/latest); installs per user, no UAC prompt.
+- **Portable**: a single `WinTips.exe`; run it from any directory.
+- **Windhawk mod**: [WinTips OSD](https://windhawk.net/mods/wintips-osd), see [Windhawk/README.md](Windhawk/README.md). Do not set it and the standalone build to launch at startup together.
 
-## 使用
+## Usage
 
-启动后只显示托盘图标：左键打开设置，右键打开菜单。设置窗口底部可检查更新，有新版本时红点提示，检查过后显示「已是最新版本」；后台每 24 小时静默检查一次。
+The app shows only a tray icon: left-click opens Settings, right-click opens the menu. The bottom of the Settings window checks for updates — a red dot marks a new version, and once a check has run it reads "Up to date"; a background check runs every 24 hours.
 
-命令行参数：
+Command line:
 
-| 参数 | 说明 |
+| Argument | Description |
 | --- | --- |
-| `--settings` | 启动后直接打开设置窗口 |
-| `--test <键位> [on\|off] [秒数]` | 预览提示，键位取 `caps`、`num`、`scroll`、`insert`、`copy`、`paste`、`cut`、`lang` |
+| `--settings` | Opens Settings after startup |
+| `--test <key> [on\|off] [seconds]` | Previews a tip; `<key>` is `caps`, `num`, `scroll`, `insert`, `copy`, `paste`, `cut` or `lang` |
 
-所有选项在设置窗口中即改即存，无需重启。设置保存在 `%APPDATA%\WinTips\settings.json`（升级自动迁移），异常日志写入同目录的 `error.log`。
+Every option is set in the Settings window and saved as you change it; no restart is required. Settings are stored in `%APPDATA%\WinTips\settings.json` (migrated automatically on upgrade), and exceptions are logged to `error.log` in the same directory.
 
-## 已知限制
+## Known limitations
 
-| 限制 | 说明 |
+| Limitation | Explanation |
 | --- | --- |
-| 提权窗口 | 钩子收不到按键，改由 Raw Input 与轮询兜底，最多延迟约 50 ms；此时输入法提示不弹，复制 / 粘贴 / 剪切由轮询识别组合键 |
-| 输入法 | 优先跟随系统上报的转换模式；不规范的第三方输入法改按「Shift 单独按下并抬起」推断，连按两次不提示；切换键不是 Shift 或用鼠标点语言栏时不提示 |
-| 独占全屏 | 真独占全屏游戏浮窗画不出来；无边框全屏与窗口化不受影响 |
-| 截图与录屏 | 开启模糊时浮窗显示期间不被截屏捕获；远程桌面等退回单次抓取的场景会正常出现 |
-| 非键盘剪切 | 右键菜单中的「剪切」无法与复制区分，按复制样式提示 |
-| 多显示器 | 默认落在活动窗口所在显示器，需固定到主显示器时关闭「跟随焦点显示器」 |
+| Elevated windows | The hook receives nothing; keys fall back to Raw Input and polling with up to about 50 ms extra latency. The input-method tip does not appear there; copy / paste / cut are covered by the polling fallback |
+| Input methods | Chinese/English toggles follow the conversion mode the IME reports. Third-party IMEs that never report it are inferred from a solo Shift press-and-release; pressing Shift twice in a row produces no tip. No tip when the toggle key is not Shift, or when switching from the language bar with the mouse |
+| Exclusive fullscreen | True exclusive fullscreen owns the display pipeline and the flyout cannot be drawn; borderless and windowed modes are fine |
+| Screenshots | With blur on, the flyout is excluded from capture while visible; Remote Desktop and similar one-shot-capture cases show it normally |
+| Non-keyboard cut | The "Cut" context-menu item cannot be told apart from a copy and uses the copy style |
+| Multiple displays | Tips land on the active window's display by default; disable "Follow the focused display" to keep them on the primary display |
 
-## 许可与致谢
+## License & credits
 
-本项目以 **GNU General Public License v3.0** 发布，全文见 [LICENSE](LICENSE)。浮窗外观与动效参考 [FluentFlyout](https://github.com/unchihugo/FluentFlyout) 的 LockWindow 设计（同为 GPL-3.0，本项目为独立实现）。界面字体 **HarmonyOS Sans SC** 版权归华为终端有限公司所有，依[字体许可协议](Resources/Fonts/LICENSE_Fonts.txt)随程序原样分发。
+WinTips is released under the **GNU General Public License v3.0**; see [LICENSE](LICENSE) for the full text. The flyout's look and motion are based on the LockWindow design in [FluentFlyout](https://github.com/unchihugo/FluentFlyout) (also GPL-3.0; this is an independent implementation). The UI font **HarmonyOS Sans SC** is © Huawei Device Co., Ltd. and is redistributed unmodified under the [font license agreement](Resources/Fonts/LICENSE_Fonts.txt).
 
-问题反馈请在 [Issues](https://github.com/DoYouNatureQ/WinTips/issues) 中说明 Windows 版本与复现步骤，并附上 `%APPDATA%\WinTips\error.log`（如存在）。
+For bug reports, open an [issue](https://github.com/DoYouNatureQ/WinTips/issues) with your Windows version, the steps to reproduce, and `%APPDATA%\WinTips\error.log` if it exists.
 
 ---
 
-[↑ 回到顶部](#wintips) · [English version](README.en.md)
+[↑ Back to top](#wintips) · [中文版](README.zh.md)
