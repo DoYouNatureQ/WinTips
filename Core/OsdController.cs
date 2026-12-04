@@ -73,28 +73,58 @@ internal sealed class OsdController
         _clipPending.Start();
     }
 
-    private void OnClipboardUpdated()
+    private void OnClipboardUpdated(uint seq)
     {
+        string formats = ClipboardFormats();
+        bool hasContent = formats != "none";
+
         if (_clipPending.IsEnabled)
         {
             _clipPending.Stop();
+            if (!hasContent)
+            {
+                Diag.Write($"clip seq={seq} formats={formats} path=intent dropped(empty)");
+                return;
+            }
+            Diag.Write($"clip seq={seq} formats={formats} path=intent kind={_clipPendingKind}");
             Show(_clipPendingKind, null);
             return;
         }
 
-        if (!AppSettings.Instance.ShowCopy || !AppSettings.Instance.ShowAnyCopy) return;
-        if (!ClipboardHasContent()) return;
-        if (Environment.TickCount64 - _lastShowTick < ClipMergeMs) return;
+        if (!AppSettings.Instance.ShowCopy || !AppSettings.Instance.ShowAnyCopy)
+        {
+            Diag.Write($"clip seq={seq} formats={formats} path=any dropped(disabled)");
+            return;
+        }
+        if (!hasContent)
+        {
+            Diag.Write($"clip seq={seq} formats={formats} path=any dropped(empty)");
+            return;
+        }
+        if (Environment.TickCount64 - _lastShowTick < ClipMergeMs)
+        {
+            Diag.Write($"clip seq={seq} formats={formats} path=any dropped(merge)");
+            return;
+        }
+        Diag.Write($"clip seq={seq} formats={formats} path=any");
         Show(TipKind.Copy, null);
     }
 
-    private static bool ClipboardHasContent() =>
-        NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_UNICODETEXT) ||
-        NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_HDROP) ||
-        NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_BITMAP) ||
-        NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_DIB) ||
-        NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_ENHMETAFILE) ||
-        NativeMethods.IsClipboardFormatAvailable(NativeMethods.CF_METAFILEPICT);
+    private static string ClipboardFormats()
+    {
+        string[] names = { "text", "files", "bmp", "dib", "emf", "wmf" };
+        uint[] formats =
+        {
+            NativeMethods.CF_UNICODETEXT, NativeMethods.CF_HDROP, NativeMethods.CF_BITMAP,
+            NativeMethods.CF_DIB, NativeMethods.CF_ENHMETAFILE, NativeMethods.CF_METAFILEPICT,
+        };
+        var found = new List<string>(names.Length);
+        for (int i = 0; i < formats.Length; i++)
+        {
+            if (NativeMethods.IsClipboardFormatAvailable(formats[i])) found.Add(names[i]);
+        }
+        return found.Count == 0 ? "none" : string.Join(",", found);
+    }
 
     private void Show(TipKind kind, bool? state)
     {

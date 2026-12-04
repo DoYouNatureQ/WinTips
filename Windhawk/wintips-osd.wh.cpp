@@ -3548,7 +3548,7 @@ int LegacyClipKindFromVk(DWORD vk, bool ctrl, bool shift) {
     switch (vk) {
         case VK_INSERT:
             if (ctrl) {
-                return kCopy;
+                return shift ? -1 : kCopy;
             }
             return shift ? kPaste : -1;
         case VK_DELETE:
@@ -3669,6 +3669,9 @@ int TipKindForVk(DWORD vk, bool extended, bool ctrl, bool shift) {
     if (vk == VK_INSERT && !extended) {
         return -1;
     }
+    if (vk == VK_INSERT && ctrl && shift) {
+        return -1;
+    }
     const bool win = WinDown();
     int kind = LegacyClipKindFromVk(vk, ctrl, shift);
     if (kind >= 0) {
@@ -3678,7 +3681,14 @@ int TipKindForVk(DWORD vk, bool extended, bool ctrl, bool shift) {
     if (kind >= 0) {
         return kind;
     }
-    return ctrl && !win ? ClipKindFromVk(vk) : -1;
+    if (!ctrl || win) {
+        return -1;
+    }
+    int clipKind = ClipKindFromVk(vk);
+    if (clipKind < 0 || (shift && clipKind != kPaste)) {
+        return -1;
+    }
+    return clipKind;
 }
 
 // Which capture path is reporting. Two paths can see the same press; one path
@@ -3796,15 +3806,31 @@ bool FullscreenActive() {
            wcscmp(className, L"WorkerW") != 0;
 }
 
-bool ClipboardHasContent() {
-    static const UINT formats[] = {CF_UNICODETEXT, CF_HDROP,     CF_BITMAP,
-                                   CF_DIB,        CF_ENHMETAFILE, CF_METAFILEPICT};
-    for (UINT format : formats) {
-        if (IsClipboardFormatAvailable(format)) {
-            return true;
+std::wstring ClipboardFormatNames() {
+    struct Entry {
+        UINT format;
+        const wchar_t* name;
+    };
+    static const Entry entries[] = {
+        {CF_UNICODETEXT, L"text"}, {CF_HDROP, L"files"}, {CF_BITMAP, L"bmp"},
+        {CF_DIB, L"dib"},          {CF_ENHMETAFILE, L"emf"},
+        {CF_METAFILEPICT, L"wmf"},
+    };
+    std::wstring result;
+    for (const auto& entry : entries) {
+        if (!IsClipboardFormatAvailable(entry.format)) {
+            continue;
         }
+        if (!result.empty()) {
+            result += L",";
+        }
+        result += entry.name;
     }
-    return false;
+    return result.empty() ? L"none" : result;
+}
+
+bool ClipboardHasContent() {
+    return ClipboardFormatNames() != L"none";
 }
 
 // =============================================================================
@@ -4557,34 +4583,48 @@ void HandlePoll(TipKind kind, bool state) {
 void HandleClipboardUpdate() {
     DWORD seq = GetClipboardSequenceNumber();
     if (seq == g_clipboardSeq) {
-        // Content did not change - a phantom update, see g_clipboardSeq.
+        Wh_Log(L"clipboard update seq=%lu phantom", seq);
         return;
     }
     g_clipboardSeq = seq;
+
+    std::wstring formats = ClipboardFormatNames();
+    bool hasContent = formats != L"none";
+    Wh_Log(L"clipboard update seq=%lu formats=%ls intent=%d", seq, formats.c_str(),
+           g_clipIntentActive ? 1 : 0);
 
     if (g_clipIntentActive) {
         g_clipIntentActive = false;
         if (g_hwnd) {
             KillTimer(g_hwnd, kTimerClip);
         }
+        if (!hasContent) {
+            Wh_Log(L"clip intent dropped: empty clipboard");
+            return;
+        }
+        Wh_Log(L"clip path=intent kind=%d", (int)g_clipIntentKind);
         ShowTip(g_clipIntentKind, false);
         return;
     }
 
     if (!g_settings.notify[kCopy] || !g_settings.notifyAnyCopy) {
+        Wh_Log(L"clip path=any dropped(disabled)");
         return;
     }
-    if (!ClipboardHasContent()) {
+    if (!hasContent) {
+        Wh_Log(L"clip path=any dropped(empty)");
         return;
     }
     // Clipboard managers read and write the same data right after a copy; those
     // back-to-back updates must not show a second tip.
     if (GetTickCount64() - g_lastShowTick < kClipMergeMs) {
+        Wh_Log(L"clip path=any dropped(merge)");
         return;
     }
     if (ShouldSkip(true)) {
         return;
     }
+    Wh_Log(L"clip path=any");
     ShowTip(kCopy, false);
 }
 

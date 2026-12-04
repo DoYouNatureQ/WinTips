@@ -93,9 +93,10 @@ public sealed class KeyboardHook : IDisposable
                         // the overwrite toggle — apart from a copy or a paste.
                         // Win 按着时这一切都不算：Win+Ctrl+V 是音量混合器、
                         // Win+Ctrl+C 是颜色滤镜，没有哪个剪贴板组合带 Win。
-                        0x2D when ctrl && !win => TipKind.Copy,
-                        0x2D when shift && !win => TipKind.Paste,
+                        0x2D when ctrl && !shift && !win => TipKind.Copy,
+                        0x2D when shift && !ctrl && !win => TipKind.Paste,
                         0x2E when shift && !ctrl && !win => TipKind.Cut,
+                        0x2D when ctrl && shift && !win => null,
                         // Win+Ctrl/Shift+Insert 被上面挡掉后不能落进下面的裸 Insert
                         // 分支——那会把一个非组合键当成改写键弹出提示。直接吞掉。
                         0x2D when win && (ctrl || shift) => null,
@@ -113,9 +114,9 @@ public sealed class KeyboardHook : IDisposable
                     {
                         kind = info.vkCode switch
                         {
-                            0x43 => TipKind.Copy,
+                            0x43 when !shift => TipKind.Copy,
                             0x56 => TipKind.Paste,
-                            0x58 => TipKind.Cut,
+                            0x58 when !shift => TipKind.Cut,
                             _ => null,
                         };
                     }

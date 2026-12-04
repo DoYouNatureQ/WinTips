@@ -47,7 +47,7 @@ public partial class OsdWindow : Window
 
     private MonitorArea _target = MonitorArea.Primary();
 
-    public event Action? ClipboardUpdated;
+    public event Action<uint>? ClipboardUpdated;
 
     /// <summary>
     /// 上一次剪贴板更新的序号，注册监听时取基线。MMC 宿主程序（设备管理器、
@@ -267,9 +267,15 @@ public partial class OsdWindow : Window
         {
             // 序号没动 = 内容没变，MMC 等程序启动时的幻影广播，直接吞掉。
             uint seq = NativeMethods.GetClipboardSequenceNumber();
-            if (seq == _clipboardSeq) { handled = true; return IntPtr.Zero; }
+            if (seq == _clipboardSeq)
+            {
+                Diag.Write($"clipboard update seq={seq} phantom");
+                handled = true;
+                return IntPtr.Zero;
+            }
             _clipboardSeq = seq;
-            ClipboardUpdated?.Invoke();
+            Diag.Write($"clipboard update seq={seq}");
+            ClipboardUpdated?.Invoke(seq);
         }
         else if (msg == NativeMethods.WM_DISPLAYCHANGE || msg == NativeMethods.WM_SETTINGCHANGE)
         {

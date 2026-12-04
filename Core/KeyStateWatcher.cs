@@ -39,12 +39,12 @@ internal sealed class KeyStateWatcher : IDisposable
     /// Delete 看 Shift 且不要 Ctrl（Shift+Delete 是剪切）。0x2E 是 Delete，
     /// 其余与 <see cref="TipInfo.VirtualKey"/> 对 Copy/Paste/Cut 的取值相同。
     /// </summary>
-    private static readonly (int Vk, TipKind Kind, bool NeedCtrl)[] ClipCombos =
+    private static readonly (int Vk, TipKind Kind, bool NeedCtrl, bool AllowShift)[] ClipCombos =
     {
-        (0x43, TipKind.Copy, true),
-        (0x56, TipKind.Paste, true),
-        (0x58, TipKind.Cut, true),
-        (0x2E, TipKind.Cut, false),
+        (0x43, TipKind.Copy, true, false),
+        (0x56, TipKind.Paste, true, true),
+        (0x58, TipKind.Cut, true, false),
+        (0x2E, TipKind.Cut, false, true),
     };
 
     private readonly bool[] _clipDown = new bool[ClipCombos.Length];
@@ -222,7 +222,9 @@ internal sealed class KeyStateWatcher : IDisposable
             if (!edge) continue;
 
             bool clipCtrl = ctrl && !altGr;
-            bool combo = ClipCombos[i].NeedCtrl ? clipCtrl && !win : shift && !clipCtrl && !win;
+            bool combo = ClipCombos[i].NeedCtrl
+                ? clipCtrl && !win && (ClipCombos[i].AllowShift || !shift)
+                : shift && !clipCtrl && !win;
             if (!combo) continue;
 
             // 钩子活着（前台级别判错、保护进程没真提权）时它会先报，这里按采样区间

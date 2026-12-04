@@ -554,6 +554,119 @@ void ShutdownThreads() {
     Sleep(300);
 }
 
+bool ClearClipboardForRepro() {
+    if (!OpenClipboard(nullptr)) {
+        return false;
+    }
+    BOOL ok = EmptyClipboard();
+    CloseClipboard();
+    return ok != FALSE;
+}
+
+bool SetClipboardTextForRepro(const wchar_t* text) {
+    if (!OpenClipboard(nullptr)) {
+        return false;
+    }
+    if (!EmptyClipboard()) {
+        CloseClipboard();
+        return false;
+    }
+    size_t chars = wcslen(text) + 1;
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, chars * sizeof(wchar_t));
+    if (!mem) {
+        CloseClipboard();
+        return false;
+    }
+    wchar_t* data = static_cast<wchar_t*>(GlobalLock(mem));
+    if (!data) {
+        GlobalFree(mem);
+        CloseClipboard();
+        return false;
+    }
+    wcscpy_s(data, chars, text);
+    GlobalUnlock(mem);
+    if (!SetClipboardData(CF_UNICODETEXT, mem)) {
+        GlobalFree(mem);
+        CloseClipboard();
+        return false;
+    }
+    CloseClipboard();
+    return true;
+}
+
+int ClipboardReproChecks() {
+    int failures = 0;
+
+    if (!ClearClipboardForRepro()) {
+        wprintf(L"clear clipboard            : failed\n");
+        return 1;
+    }
+    PostMessageW(g_hwnd, WM_APP_TIP, (WPARAM)kCopy, 0);
+    Sleep(60);
+    bool deferred = !IsWindowVisible(g_hwnd);
+    wprintf(L"copy waits for clipboard   : %s\n", deferred ? L"yes" : L"no");
+    if (!deferred) {
+        failures++;
+    }
+
+    PostMessageW(g_hwnd, WM_CLIPBOARDUPDATE, 0, 0);
+    Sleep(200);
+    bool emptyDropped = !IsWindowVisible(g_hwnd);
+    wprintf(L"empty clipboard + intent   : %s (expected no card)\n",
+            emptyDropped ? L"no card" : L"CARD SHOWN");
+    if (!emptyDropped) {
+        failures++;
+    }
+
+    if (!SetClipboardTextForRepro(L"wintips repro")) {
+        wprintf(L"set clipboard text         : failed\n");
+        return failures + 1;
+    }
+    PostMessageW(g_hwnd, WM_CLIPBOARDUPDATE, 0, 0);
+    Sleep(200);
+    bool shown = IsWindowVisible(g_hwnd) != FALSE && g_frame.kind == kCopy;
+    wprintf(L"real copy after text       : %s kind=%d (expected kind=4)\n",
+            shown ? L"yes" : L"no", (int)g_frame.kind);
+    if (!shown) {
+        failures++;
+    }
+
+    Sleep(300);
+    PostMessageW(g_hwnd, WM_APP_TIP, (WPARAM)kCopy, 0);
+    Sleep(60);
+    if (!SetClipboardTextForRepro(L"wintips repro 2")) {
+        wprintf(L"set clipboard text         : failed\n");
+        return failures + 1;
+    }
+    PostMessageW(g_hwnd, WM_CLIPBOARDUPDATE, 0, 0);
+    Sleep(200);
+    wprintf(L"repeat copy badge count    : %d (expected 2)\n", g_frame.count);
+    if (g_frame.count != 2) {
+        failures++;
+    }
+
+    wprintf(L"clipboard repro            : %s\n",
+            failures == 0 ? L"all passed" : L"FAILURES");
+    return failures;
+}
+
+int RunClipRepro() {
+    g_readyEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE uiThread =
+        CreateThread(nullptr, 0, UiThreadProc, nullptr, 0, nullptr);
+    if (!uiThread) {
+        wprintf(L"failed to start UI thread\n");
+        return 1;
+    }
+    if (g_readyEvent) {
+        WaitForSingleObject(g_readyEvent, 5000);
+    }
+    Sleep(200);
+    int failures = ClipboardReproChecks();
+    ShutdownThreads();
+    return failures == 0 ? 0 : 1;
+}
+
 // Verifies the placement math against a two-monitor layout. The secondary
 // display sits to the left of the primary one with a negative origin, which is
 // where a "primary-monitor only" implementation goes wrong.
@@ -730,14 +843,16 @@ int KeyMapChecks() {
         {L"Insert", VK_INSERT, true, false, false, kInsert},
         {L"Ctrl+Insert", VK_INSERT, true, true, false, kCopy},
         {L"Shift+Insert", VK_INSERT, true, false, true, kPaste},
-        {L"Ctrl+Shift+Insert", VK_INSERT, true, true, true, kCopy},
+        {L"Ctrl+Shift+Insert", VK_INSERT, true, true, true, -1},
         {L"Numpad 0 (NumLock off)", VK_INSERT, false, false, false, -1},
         {L"Ctrl+Numpad 0", VK_INSERT, false, true, false, -1},
         {L"Shift+Numpad 0", VK_INSERT, false, false, true, -1},
         {L"Ctrl+C", 'C', false, true, false, kCopy},
         {L"Ctrl+V", 'V', false, true, false, kPaste},
         {L"Ctrl+X", 'X', false, true, false, kCut},
-        {L"Ctrl+Shift+C", 'C', false, true, true, kCopy},
+        {L"Ctrl+Shift+C", 'C', false, true, true, -1},
+        {L"Ctrl+Shift+V", 'V', false, true, true, kPaste},
+        {L"Ctrl+Shift+X", 'X', false, true, true, -1},
         {L"Shift+Delete", VK_DELETE, false, false, true, kCut},
         {L"Ctrl+Shift+Delete", VK_DELETE, false, true, true, -1},
         {L"Delete", VK_DELETE, false, false, false, -1},
@@ -859,23 +974,7 @@ int RunSelfTest() {
     wprintf(L"lock state: system=%d tracked=%d\n",
             (GetKeyState(VK_CAPITAL) & 1) != 0, g_toggleState[kCapsLock] ? 1 : 0);
 
-    // Copy is deferred until the clipboard really changes; a fake update
-    // message must flush the pending intent without touching the clipboard.
-    PostMessageW(g_hwnd, WM_APP_TIP, (WPARAM)kCopy, 0);
-    Sleep(60);
-    bool deferred = !IsWindowVisible(g_hwnd);
-    PostMessageW(g_hwnd, WM_CLIPBOARDUPDATE, 0, 0);
-    Sleep(200);
-    wprintf(L"copy waits for clipboard   : %s\n", deferred ? L"yes" : L"no");
-    wprintf(L"copy shown after update    : visible=%s kind=%d (expected kind=4)\n",
-            IsWindowVisible(g_hwnd) ? L"yes" : L"no", (int)g_frame.kind);
-
-    // Second copy while the card is up must increment the badge.
-    PostMessageW(g_hwnd, WM_APP_TIP, (WPARAM)kCopy, 0);
-    Sleep(60);
-    PostMessageW(g_hwnd, WM_CLIPBOARDUPDATE, 0, 0);
-    Sleep(200);
-    wprintf(L"repeat copy badge count    : %d (expected 2)\n", g_frame.count);
+    int clipFailures = ClipboardReproChecks();
 
     // The language card: the sample must describe the foreground thread, the
     // handle must resolve to a name, and the watch must end on its own.
@@ -907,7 +1006,7 @@ int RunSelfTest() {
     }
 
     ShutdownThreads();
-    return 0;
+    return clipFailures;
 }
 
 }  // namespace
@@ -1031,6 +1130,8 @@ int wmain(int argc, wchar_t** argv) {
         result = RunShot(argc, argv);
     } else if (argc > 1 && _wcsicmp(argv[1], L"--selftest") == 0) {
         result = RunSelfTest();
+    } else if (argc > 1 && _wcsicmp(argv[1], L"--cliprepro") == 0) {
+        result = RunClipRepro();
     } else if (argc > 1 && _wcsicmp(argv[1], L"--bench") == 0) {
         result = RunBench(argc, argv);
     } else if (argc > 1 && _wcsicmp(argv[1], L"--livetest") == 0) {
