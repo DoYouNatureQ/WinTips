@@ -560,8 +560,8 @@ def rows_card1(lang):
         dict(kind="switch", on=True, title=T("RowCut", lang)),
         dict(kind="switch", on=True, title=T("RowAnyCopy", lang), desc=T("RowAnyCopyDesc", lang)),
         dict(kind="switch", on=False, title=T("RowLanguageTip", lang), desc=T("RowLanguageTipDesc", lang)),
-        dict(kind="switch", on=True, title=T("RowFocusMonitor", lang), desc=T("RowFocusMonitorDesc", lang)),
-        dict(kind="switch", on=True, title=T("RowGlass", lang), desc=T("RowGlassDesc", lang), desc_below=True),
+        dict(kind="switch", on=True, title=T("RowFocusMonitor", lang)),
+        dict(kind="switch", on=True, title=T("RowGlass", lang)),
         dict(kind="slider", title=T("RowGlassOpacity", lang), value="55%", ratio=(0.55 - 0.2) / 0.7),
     ]
 
@@ -573,19 +573,18 @@ def rows_card2(lang):
         dict(kind="slider", title=T("RowAnimSpeed", lang),
              value=T("ValueAnimSpeed", lang).format(1, 180), ratio=1 / 3),
         dict(kind="slider", title=T("RowTipScale", lang), value="100%", ratio=(1.0 - 0.6) / 1.4,
-             button=T("BtnResetSize", lang), desc=T("RowTipScaleDesc", lang)),
+             button=T("BtnResetSize", lang)),
         dict(kind="seg", title=T("RowPosition", lang),
              items=[T("PositionTop", lang), T("PositionBottom", lang)],
              items2=[T("PositionLeft", lang), T("PositionCenter", lang), T("PositionRight", lang)],
              checked=0),
         dict(kind="button", title=T("RowCustomPos", lang),
-             button=T("BtnAdjustPos", lang), button2=T("BtnResetPos", lang),
-             desc=T("RowCustomPosDesc", lang)),
+             button=T("BtnAdjustPos", lang), button2=T("BtnResetPos", lang)),
         dict(kind="switch", on=False, title=T("RowStartup", lang)),
         dict(kind="switch", on=True, title=T("RowLanguage", lang), right_label=T("LangSystem", lang),
              combo=("简体中文" if lang == "zh" else "English")),
         dict(kind="combo", title=T("RowUiFont", lang),
-             combo=T("FontChoiceDefault", lang), desc=T("RowUiFontDesc", lang)),
+             combo=T("FontChoiceDefault", lang)),
     ]
 
 

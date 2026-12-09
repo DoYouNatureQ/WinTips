@@ -90,7 +90,15 @@ internal static class UpdateChecker
             settings.LatestReleaseVersion = Compare(version, AppInfo.Version) > 0 ? version : null;
             settings.Save();
 
-            if (Compare(version, AppInfo.Version) <= 0) return;
+            if (Compare(version, AppInfo.Version) <= 0)
+            {
+                if (LatestVersion is not null)
+                {
+                    LatestVersion = null;
+                    Changed?.Invoke();
+                }
+                return;
+            }
 
             LatestVersion = version;
             Changed?.Invoke();

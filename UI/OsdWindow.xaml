@@ -20,7 +20,7 @@
                    RenderOptions.BitmapScalingMode="Linear"/>
         <Rectangle x:Name="GlassPlate" RadiusX="8" RadiusY="8" Margin="0.5"
                    StrokeThickness="1" Visibility="Collapsed"/>
-        <Grid x:Name="ContentGrid" Margin="16,6,12,10">
+        <Grid x:Name="ContentGrid" Margin="16,6,16,10">
             <Viewbox x:Name="LockSymbol" HorizontalAlignment="Left" Width="22" Height="22"
                      VerticalAlignment="Center" Margin="0,0,0,-2">
                 <Canvas Width="24" Height="24" ClipToBounds="False">
@@ -65,7 +65,10 @@
                 </Canvas>
             </Viewbox>
             <TextBlock x:Name="LockTextBlock" FontSize="14" FontWeight="Medium"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18,0,0,2"/>
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,2"/>
+            <TextBlock x:Name="StateTextBlock" FontSize="14" FontWeight="Medium"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,2"
+                       Visibility="Collapsed"/>
             <Viewbox x:Name="WelcomeSymbol" HorizontalAlignment="Left" Width="22" Height="22"
                      VerticalAlignment="Center" Visibility="Collapsed">
                 <Canvas Width="24" Height="24" ClipToBounds="False">

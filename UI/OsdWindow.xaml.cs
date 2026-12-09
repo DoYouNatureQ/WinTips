@@ -39,10 +39,11 @@ public partial class OsdWindow : Window
     private string _welcomeTitle = string.Empty;
     private string _welcomeSubtitle = string.Empty;
 
-    private double _lastLeft;
-    private double _lastTop;
-    private double _followLeft;
-    private double _followTop;
+    private double _lastLeft = double.NaN;
+    private double _lastTop = double.NaN;
+    private double _followLeft = double.NaN;
+    private double _followTop = double.NaN;
+    private bool _hiding;
     private int _moveGen;
 
     private MonitorArea _target = MonitorArea.Primary();
@@ -325,6 +326,13 @@ public partial class OsdWindow : Window
         return m > 0 ? m : 1.0;
     }
 
+    private double DeviceDpi() =>
+        _target.Scale > 0 ? _target.Scale : Math.Max(1.0, CurrentScale());
+
+    private double SnapDevice(double dip) => Math.Ceiling(dip * DeviceDpi()) / DeviceDpi();
+
+    private double SnapPosition(double dip) => Math.Round(dip * DeviceDpi()) / DeviceDpi();
+
     private void SyncDpi(double left, double top)
     {
         try
@@ -503,7 +511,8 @@ public partial class OsdWindow : Window
         int h = box.Bottom - box.Top;
         if (x == _backdropX && y == _backdropY && w == _backdropW && h == _backdropH) return;
 
-        if (BackdropCapture.Render(_backdrop, x, y, w, h) is not { } bitmap) return;
+        double dpi = 96 * Math.Max(1.0, CurrentScale());
+        if (BackdropCapture.Render(_backdrop, x, y, w, h, dpi) is not { } bitmap) return;
 
         _backdropX = x;
         _backdropY = y;
@@ -840,7 +849,8 @@ public partial class OsdWindow : Window
     {
         if (_visible) return;
 
-        LockTextBlock.Text = TipInfo.Describe(TipKind.CapsLock, true);
+        LockTextBlock.Text = TipInfo.Name(TipKind.CapsLock);
+        StateTextBlock.Text = Loc.T("StateOn");
         SetPoseInstant(true);
         UpdateSize();
 
@@ -956,8 +966,12 @@ public partial class OsdWindow : Window
             Root.Opacity = 0;
         }
 
+        bool slide = ready && ms > 0;
+        var (slideDx, slideDy) = slide ? SlideOffset(_lastLeft, _lastTop) : (0.0, 0.0);
+        if (slide) PlacePhysical(_lastLeft + slideDx, _lastTop + slideDy);
+
         Show();
-        PlacePhysical(_lastLeft, _lastTop);
+        PlacePhysical(_lastLeft + slideDx, _lastTop + slideDy);
         EnsureOnScreen();
         RaiseTopmost();
         _visible = true;
@@ -968,9 +982,12 @@ public partial class OsdWindow : Window
             Reposition();
         }
         AnimateIn();
-        StartLiveBackdrop();
-        // 能实时重抓就不必再逐帧挪取样框了：每次重抓都会按卡片当前的位置重新对准，
-        // 而这六十毫秒里卡片顶多挪几像素，模糊本来就看不出来，省下一次常驻的渲染循环。
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!_visible) return;
+            StartLiveBackdrop();
+            if (_liveCapture is not null) StopBackdropTracking();
+        }));
         if (_liveCapture is null) StartBackdropTracking();
         if (ms > 0) AnimateStatus(on);
         RestartTimer();
@@ -1019,6 +1036,7 @@ public partial class OsdWindow : Window
             if (_glassActive) ApplyGlassVeil(ThemeHelper.IsDarkTheme);
             Root.BeginAnimation(UIElement.OpacityProperty, null);
             Root.Opacity = 1;
+            Reposition();
             _hideTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(seconds, 0.5, 10));
             RestartTimer();
             return;
@@ -1031,6 +1049,7 @@ public partial class OsdWindow : Window
     private void HideInstantly()
     {
         StopFollow();
+        _hiding = false;
         _topmost.End();
         StopBackdropTracking();
         StopLiveBackdrop();
@@ -1052,7 +1071,16 @@ public partial class OsdWindow : Window
             return true;
         }
 
-        LockTextBlock.Text = kind == TipKind.Language ? _languageText : TipInfo.Describe(kind, state);
+        if (TipInfo.IsToggle(kind))
+        {
+            LockTextBlock.Text = TipInfo.Name(kind);
+            StateTextBlock.Text = Loc.T(state == true ? "StateOn" : "StateOff");
+        }
+        else
+        {
+            LockTextBlock.Text = kind == TipKind.Language ? _languageText : TipInfo.Describe(kind, state);
+            StateTextBlock.Text = string.Empty;
+        }
         return !TipInfo.IsToggle(kind) || state == true;
     }
 
@@ -1065,6 +1093,9 @@ public partial class OsdWindow : Window
         WelcomeSymbol.Visibility = _welcome ? Visibility.Visible : Visibility.Collapsed;
         WelcomeText.Visibility = _welcome ? Visibility.Visible : Visibility.Collapsed;
         LockTextBlock.Visibility = _welcome ? Visibility.Collapsed : Visibility.Visible;
+        StateTextBlock.Visibility = lockUi && TipInfo.IsToggle(kind)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         LockSymbol.Visibility = lockUi ? Visibility.Visible : Visibility.Collapsed;
         LockIndicator.Visibility = lockUi ? Visibility.Visible : Visibility.Collapsed;
         ClipSymbol.Visibility = clip ? Visibility.Visible : Visibility.Collapsed;
@@ -1088,7 +1119,7 @@ public partial class OsdWindow : Window
 
         if (IsClip(_currentKind))
         {
-            ContentGrid.Margin = new Thickness(16, 8, 8, 8);
+            ContentGrid.Margin = new Thickness(16, 8, 16, 8);
             return;
         }
 
@@ -1098,7 +1129,7 @@ public partial class OsdWindow : Window
             return;
         }
 
-        ContentGrid.Margin = _barOnTop ? new Thickness(16, 10, 12, 6) : new Thickness(16, 6, 12, 10);
+        ContentGrid.Margin = _barOnTop ? new Thickness(16, 10, 16, 6) : new Thickness(16, 6, 16, 10);
         LockIndicator.VerticalAlignment = _barOnTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         LockIndicator.Margin = _barOnTop ? new Thickness(0, 7, 0, 0) : new Thickness(0, 0, 0, 7);
     }
@@ -1252,30 +1283,27 @@ public partial class OsdWindow : Window
 
         double textWidth = MeasureText(LockTextBlock.Text);
         bool clip = CountBadge.Visibility == Visibility.Visible;
-        double extra = clip
-            ? MeasureText(CountText.Text, 12.5, FontWeights.SemiBold) + 22
-            : 0;
-        double baseWidth = Math.Max(160, Math.Ceiling(16 + 22 + 18 + textWidth + 12 + extra));
+        double baseWidth;
 
-        if (clip)
+        if (clip || TipInfo.IsToggle(_currentKind))
         {
-            double pillWidth = MeasureText(CountText.Text, 12.5, FontWeights.SemiBold) + 14;
-            const double gridLeft = 16;
-            const double iconEnd = 22;
-            double badgeStart = baseWidth - gridLeft - 8 - pillWidth;
-            double mid = (iconEnd + badgeStart) / 2;
-            double left = Math.Max(iconEnd + 8, mid - textWidth / 2);
-            LockTextBlock.HorizontalAlignment = HorizontalAlignment.Left;
-            LockTextBlock.Margin = new Thickness(left, 0, 0, 0);
+            double sideWidth = clip
+                ? MeasureText(CountText.Text, 12.5, FontWeights.SemiBold) + 14
+                : MeasureText(StateTextBlock.Text);
+            baseWidth = Math.Max(160,
+                Math.Ceiling(textWidth + 2 * Math.Max(38, 16 + sideWidth) + 24));
+            LockTextBlock.HorizontalAlignment = HorizontalAlignment.Center;
+            LockTextBlock.Margin = new Thickness(0, 0, 0, 2);
         }
         else
         {
+            baseWidth = Math.Max(160, Math.Ceiling(16 + 22 + 18 + textWidth + 12));
             LockTextBlock.HorizontalAlignment = HorizontalAlignment.Center;
             LockTextBlock.Margin = new Thickness(18, 0, 0, 2);
         }
 
-        Width = Math.Ceiling(baseWidth * scale);
-        Height = Math.Ceiling(BaseHeight * scale);
+        Width = SnapDevice(Math.Ceiling(baseWidth * scale));
+        Height = SnapDevice(Math.Ceiling(BaseHeight * scale));
     }
 
     private void UpdateWelcomeSize(double scale)
@@ -1285,8 +1313,8 @@ public partial class OsdWindow : Window
             MeasureText(WelcomeSubtitle.Text, 11.5, FontWeights.Medium));
         double baseWidth = Math.Max(200, Math.Ceiling(16 + 22 + 18 + textWidth + 16));
 
-        Width = Math.Ceiling(baseWidth * scale);
-        Height = Math.Ceiling(WelcomeBaseHeight * scale);
+        Width = SnapDevice(Math.Ceiling(baseWidth * scale));
+        Height = SnapDevice(Math.Ceiling(WelcomeBaseHeight * scale));
     }
 
     private ScaleTransform? _rootScale;
@@ -1308,9 +1336,10 @@ public partial class OsdWindow : Window
 
     private void ApplyGlassMetrics(double scale)
     {
-        double inv = scale > 0 ? 1 / scale : 1;
-        double radius = GlassCornerRadius * inv;
-        double stroke = GlassStrokeThickness * inv;
+        double dpi = _target.Scale > 0 ? _target.Scale : Math.Max(1.0, CurrentScale());
+        double k = scale * dpi;
+        double radius = Math.Round(GlassCornerRadius * dpi) / k;
+        double stroke = Math.Max(1, Math.Round(GlassStrokeThickness * dpi)) / k;
 
         GlassImage.RadiusX = GlassImage.RadiusY = radius;
         GlassPlate.RadiusX = GlassPlate.RadiusY = radius;
@@ -1352,21 +1381,32 @@ public partial class OsdWindow : Window
     {
         if (!_target.IsLive) _target = ResolveTarget();
 
-        BeginAnimation(LeftProperty, null);
-        BeginAnimation(TopProperty, null);
-
         var (left, top) = TargetPosition();
+        left = SnapPosition(left);
+        top = SnapPosition(top);
+        bool settled = Math.Abs(left - _lastLeft) < 0.5 && Math.Abs(top - _lastTop) < 0.5;
+        if (_hiding)
+        {
+            _hiding = false;
+            settled = false;
+        }
+
         SyncDpi(left, top);
 
+        double w = Width, h = Height;
         UpdateSize();
+        if (settled && Math.Abs(Width - w) < 0.5 && Math.Abs(Height - h) < 0.5) return;
+
+        BeginAnimation(LeftProperty, null);
+        BeginAnimation(TopProperty, null);
         PositionOnTarget();
     }
 
     private void PositionOnTarget()
     {
         var (left, top) = TargetPosition();
-        _lastLeft = _followLeft = left;
-        _lastTop = _followTop = top;
+        _lastLeft = _followLeft = SnapPosition(left);
+        _lastTop = _followTop = SnapPosition(top);
         UpdateBarSide();
         Place();
     }
@@ -1449,6 +1489,8 @@ public partial class OsdWindow : Window
         double left = l + (rt - l - Width) / 2;
         double top = t + (b - t - Height) / 2;
 
+        left = SnapPosition(left);
+        top = SnapPosition(top);
         _lastLeft = _followLeft = left;
         _lastTop = _followTop = top;
         PlacePhysical(left, top);
@@ -1461,6 +1503,8 @@ public partial class OsdWindow : Window
         if (!_visible) return;
 
         var (left, top) = TargetPosition();
+        left = SnapPosition(left);
+        top = SnapPosition(top);
         if (Math.Abs(left - _followLeft) < 0.5 && Math.Abs(top - _followTop) < 0.5) return;
 
         _followLeft = left;
@@ -1566,7 +1610,8 @@ public partial class OsdWindow : Window
 
     private void HideAnimated()
     {
-        if (!_visible) return;
+        if (!_visible || _hiding) return;
+        _hiding = true;
         StopFollow();
         int gen = _generation;
         double targetLeft = _lastLeft;
@@ -1575,6 +1620,7 @@ public partial class OsdWindow : Window
 
         void FinishHide()
         {
+            _hiding = false;
             _topmost.End();
             StopBackdropTracking();
             StopLiveBackdrop();

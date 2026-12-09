@@ -132,16 +132,11 @@ public partial class SettingsWindow : Window
         DurationText.Foreground = secondary;
         AnimSpeedText.Foreground = secondary;
         TipScaleText.Foreground = secondary;
-        TipScaleDesc.Foreground = secondary;
-        GlassDesc.Foreground = secondary;
         GlassOpacityLabel.Foreground = secondary;
         GlassOpacityText.Foreground = secondary;
-        CustomPosDesc.Foreground = secondary;
         AnyCopyDesc.Foreground = secondary;
         LanguageDesc.Foreground = secondary;
         LangWindowSwitchDesc.Foreground = secondary;
-        FocusMonitorDesc.Foreground = secondary;
-        FontDesc.Foreground = secondary;
         StartupHint.Foreground = secondary;
         ExportLogHint.Foreground = secondary;
         FooterText.Foreground = secondary;

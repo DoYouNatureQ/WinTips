@@ -1,4 +1,5 @@
 using System.Windows.Interop;
+using System.Windows.Threading;
 using WinTips.Core;
 using WinTips.Native;
 
@@ -16,10 +17,12 @@ internal sealed class TrayService : IDisposable
     private readonly HwndSource _src;
     private readonly HwndSourceHook _hook;
     private readonly uint _taskbarCreated;
+    private readonly Dispatcher _dispatcher;
 
     private IntPtr _icon;
     private bool _iconOwned;
     private bool _added;
+    private bool _hasUpdate;
 
     public TrayService(Action openSettings, Action exit, Action<TipKind, bool?> showTest)
     {
@@ -39,7 +42,10 @@ internal sealed class TrayService : IDisposable
         _src.AddHook(_hook);
 
         _taskbarCreated = NativeMethods.RegisterWindowMessageW("TaskbarCreated");
+        _dispatcher = Dispatcher.CurrentDispatcher;
+        _hasUpdate = UpdateChecker.HasUpdate;
         AddIcon();
+        UpdateChecker.Changed += OnUpdateCheckChanged;
     }
 
     private static string TooltipText
@@ -61,9 +67,36 @@ internal sealed class TrayService : IDisposable
         szInfoTitle = string.Empty,
     };
 
+    private (IntPtr Handle, bool Owned) CreateIcon() =>
+        _hasUpdate ? AppIcons.TrayUpdateIcon() : AppIcons.TrayIcon();
+
+    private void OnUpdateCheckChanged() => _dispatcher.BeginInvoke(new Action(ApplyUpdateState));
+
+    private void ApplyUpdateState()
+    {
+        bool hasUpdate = UpdateChecker.HasUpdate;
+        if (hasUpdate == _hasUpdate) return;
+        _hasUpdate = hasUpdate;
+
+        var (icon, owned) = CreateIcon();
+        var data = MakeData();
+        data.uFlags = NativeMethods.NIF_ICON;
+        data.hIcon = icon;
+
+        if (!_added || !NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_MODIFY, ref data))
+        {
+            if (owned && icon != IntPtr.Zero) NativeMethods.DestroyIcon(icon);
+            return;
+        }
+
+        ReleaseIcon();
+        _icon = icon;
+        _iconOwned = owned;
+    }
+
     private void AddIcon()
     {
-        (_icon, _iconOwned) = AppIcons.TrayIcon();
+        (_icon, _iconOwned) = CreateIcon();
 
         var data = MakeData();
         data.uFlags = NativeMethods.NIF_MESSAGE | NativeMethods.NIF_ICON | NativeMethods.NIF_TIP;
@@ -154,6 +187,8 @@ internal sealed class TrayService : IDisposable
 
     public void Dispose()
     {
+        UpdateChecker.Changed -= OnUpdateCheckChanged;
+
         if (_added)
         {
             var data = MakeData();

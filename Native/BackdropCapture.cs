@@ -229,14 +229,16 @@ internal static class BackdropCapture
     /// 按卡片当前的屏幕位置从快照里取一块（宽高为卡片尺寸）。取不到（位置或尺寸超出
     /// 留白）返回 null，调用方保持原样即可。
     /// </summary>
-    public static BitmapSource? Render(BackdropSnapshot snapshot, int x, int y, int width, int height)
+    public static BitmapSource? Render(BackdropSnapshot snapshot, int x, int y, int width, int height,
+        double dpi = 96)
     {
         if (width <= 0 || height <= 0) return null;
         if (width > snapshot.Width || height > snapshot.Height) return null;
 
         var output = snapshot.Output;
-        if (output is null || output.PixelWidth != width || output.PixelHeight != height)
-            snapshot.Output = output = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+        if (output is null || output.PixelWidth != width || output.PixelHeight != height ||
+            Math.Abs(output.DpiX - dpi) > 0.1)
+            snapshot.Output = output = new WriteableBitmap(width, height, dpi, dpi, PixelFormats.Bgra32, null);
 
         // 位置超出留白时贴边取，宁可模糊贴住不动，也不能让卡片有一块露空。
         int offsetX = Math.Clamp(x - snapshot.Left, 0, snapshot.Width - width);

@@ -78,10 +78,10 @@ gesture instead, behind an optional setting that is off by default.
 - Runs as a **tool mod**: never loads into other processes. The standalone
   **WinTips.exe** does the same job and the mod stays quiet while it runs —
   but keep only one of the two startup entries.
-- Insert is event-based; only a bare Insert counts (with Ctrl or Shift held it
-  is a copy or a paste).
-- Copy, paste and cut are keyed to Ctrl (+ Shift), never to combos that also
-  hold **Win**.
+- Insert is event-based; only a bare Insert counts. Ctrl+Insert copies and
+  Shift+Insert pastes, but Ctrl+Shift+Insert is ignored.
+- Copy and cut are keyed to Ctrl alone, and paste also answers to Ctrl+Shift
+  (paste without formatting). Never to combos that also hold **Win**.
 - An **exclusive-fullscreen** game covers the card; borderless and windowed
   games are fine.
 - Behind an **elevated window** the backdrop grab comes back black (solid card

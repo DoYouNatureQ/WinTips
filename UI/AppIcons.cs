@@ -1,5 +1,7 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WinTips.Native;
 
@@ -24,6 +26,45 @@ internal static class AppIcons
     }
 
     public static (IntPtr Handle, bool Owned) TrayIcon() => Load(NativeMethods.SM_CXSMICON);
+
+    public static (IntPtr Handle, bool Owned) TrayUpdateIcon()
+    {
+        const int size = 32;
+        const double radius = 7.5;
+        const double ring = 9;
+        var center = new Point(size - ring - 1, size - ring - 1);
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            if (Source is { } source) dc.DrawImage(source, new Rect(0, 0, size, size));
+            dc.DrawEllipse(Brushes.White, null, center, ring, ring);
+            dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xE8, 0x11, 0x23)), null, center, radius, radius);
+        }
+
+        var target = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        target.Render(visual);
+        return ToIcon(target);
+    }
+
+    private static (IntPtr Handle, bool Owned) ToIcon(BitmapSource source)
+    {
+        try
+        {
+            using var stream = new MemoryStream();
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            encoder.Save(stream);
+
+            byte[] bytes = stream.ToArray();
+            var icon = NativeMethods.CreateIconFromResourceEx(bytes, (uint)bytes.Length,
+                true, 0x00030000, source.PixelWidth, source.PixelHeight, 0);
+            if (icon != IntPtr.Zero) return (icon, true);
+        }
+        catch { }
+
+        return TrayIcon();
+    }
 
     public static BitmapSource? ToBitmapSource(IntPtr hIcon)
     {

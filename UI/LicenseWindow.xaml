@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:WinTips.Core"
         Title="{loc:Tr LicenseTitle}" Width="580" SizeToContent="Height"
-        ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False" FontFamily="{DynamicResource AppUiFont}">
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="False" Background="Transparent" FontFamily="{DynamicResource AppUiFont}">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -81,7 +81,7 @@
 
                 <Button x:Name="CloseBtn" Grid.Row="4" Content="{loc:Tr LicenseClose}"
                         Style="{StaticResource Win11AccentButton}" IsDefault="True"
-                        HorizontalAlignment="Right" Margin="0,14,0,0" MinWidth="88"
+                        HorizontalAlignment="Right" Margin="0,14,0,0"
                         Click="Close_Click"/>
         </Grid>
         </ScrollViewer>

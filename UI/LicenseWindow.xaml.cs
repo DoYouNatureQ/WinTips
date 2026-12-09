@@ -86,7 +86,6 @@ public partial class LicenseWindow : Window
         var primary = new SolidColorBrush(ThemeHelper.TextPrimary(dark));
         var secondary = new SolidColorBrush(ThemeHelper.TextSecondary(dark));
 
-        Background = new SolidColorBrush(ThemeHelper.WindowSurface(dark));
         Foreground = primary;
 
         Subtitle.Foreground = secondary;
@@ -98,21 +97,30 @@ public partial class LicenseWindow : Window
         AgreementText.CaretBrush = primary;
         AgreementText.SelectionBrush = new SolidColorBrush(ThemeHelper.Tint(ThemeHelper.AccentColor, 0x66));
 
-        ApplyTitleBar();
+        ApplyChrome();
     }
 
-    private void ApplyTitleBar()
+    private void ApplyChrome()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
-        DwmChrome.TrySetDarkTitleBar(hwnd, ThemeHelper.IsDarkTheme);
+
+        bool dark = ThemeHelper.IsDarkTheme;
+        var surface = new SolidColorBrush(ThemeHelper.WindowSurface(dark));
+        var src = HwndSource.FromHwnd(hwnd);
+
+        DwmChrome.TrySetDarkTitleBar(hwnd, dark);
         DwmChrome.TrySetCorner(hwnd, NativeMethods.DWMWCP_ROUND);
+        DwmChrome.TrySetBackdrop(hwnd, NativeMethods.DWMSBT_NONE);
+        DwmChrome.SetFrameExtended(hwnd, false);
+        if (src?.CompositionTarget != null) src.CompositionTarget.BackgroundColor = surface.Color;
+        Background = surface;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        ApplyTitleBar();
+        ApplyChrome();
         FitToScreen();
     }
 
