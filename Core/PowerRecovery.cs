@@ -37,6 +37,16 @@ namespace WinTips.Core;
 /// </list>
 /// 两路都汇到 <see cref="Schedule"/>，由它合并同一轮的重复通知、并挡掉刚恢复完就跟着来的
 /// 那一发。
+///
+/// <b>但通知本身也不可靠。</b>真机实测：新型待机（Modern Standby / S0ix）11:39:21 进、
+/// 11:44:17 出，系统日志里 506/507 两条记录齐备，而本进程只收到 11:44:22 的 SessionUnlock，
+/// 唤醒通知一条都没进来——那 5 分钟前台是安全锁屏，本进程的窗口在另一个桌面上，广播到不了。
+/// 要是某天唤醒不需要解锁（定时唤醒、取消了唤醒密码、开着屏幕直接回来），就一条都没有。
+///
+/// 所以还有第三条路：<b>不看通知，看时钟跳变</b>。每秒比对一次
+/// <see cref="Environment.TickCount64"/>（这个计数在睡眠期间照走），正常间隔是 1 秒上下；
+/// 一旦某次跳了 5 秒以上，只能是进程被挂起过——睡过去又回来了，直接恢复。这条路跟通知、
+/// 桌面、会话状态全都无关，是兜底。
 /// </remarks>
 internal sealed class PowerRecovery : IDisposable
 {
@@ -61,6 +71,12 @@ internal sealed class PowerRecovery : IDisposable
     /// </summary>
     private const int SameResumeWindowMs = 2000;
 
+    /// <summary>
+    /// 时钟跳变阈值。看门狗每秒一跳，正常间隔远小于它；超过就是进程被挂起过。
+    /// 取 5 秒是为了让一次偶发的 UI 卡顿（重建窗口、GC）不至于被误判成睡眠。
+    /// </summary>
+    private const int ClockGapMs = 5000;
+
     private readonly Dispatcher _dispatcher;
 
     private readonly Action _recover;
@@ -73,6 +89,12 @@ internal sealed class PowerRecovery : IDisposable
 
     /// <summary>自建的 1×1 广播接收窗口。</summary>
     private HwndSource? _sink;
+
+    /// <summary>时钟跳变看门狗。</summary>
+    private DispatcherTimer? _watch;
+
+    /// <summary>上一跳的时刻，与 <see cref="_watch"/> 配合量跳变。</summary>
+    private long _lastTick;
 
     private bool _subscribed;
 
@@ -104,14 +126,39 @@ internal sealed class PowerRecovery : IDisposable
         });
         _sink.AddHook(WndProc);
 
+        // 兜底看门狗：不依赖任何通知，只看时钟有没有跳过一大段。
+        _lastTick = Environment.TickCount64;
+        _watch = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _watch.Tick += OnWatchTick;
+        _watch.Start();
+
         _subscribed = true;
 
         Diag.Write($"power recovery armed, sink=0x{_sink.Handle:X}");
     }
 
+    /// <summary>每秒一跳，量两次之间的时钟间隔；跳过一大段说明进程被挂起过（睡眠/休眠）。</summary>
+    private void OnWatchTick(object? sender, EventArgs e)
+    {
+        long now = Environment.TickCount64;
+        long gap = now - _lastTick;
+        _lastTick = now;
+
+        // 首次触发时 _lastTick 是启动时刻，间隔同样是 1 秒，不会误判。
+        if (gap < ClockGapMs) return;
+
+        Schedule($"clock gap {gap / 1000.0:0.0}s");
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg != WM_POWERBROADCAST) return IntPtr.Zero;
+
+        // 记一行再判断：真机上通知可能根本不到，这一行是用来分辨"没收到"和"收到了没认"的。
+        Diag.Write($"power broadcast 0x{wParam.ToInt32():X2}");
 
         // 只认"唤醒"。PBT_APMSUSPEND(0x04) 是进入睡眠的通知，那时做什么都晚。
         switch (wParam.ToInt32())
@@ -177,6 +224,13 @@ internal sealed class PowerRecovery : IDisposable
 
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
+
+        if (_watch is not null)
+        {
+            _watch.Stop();
+            _watch.Tick -= OnWatchTick;
+            _watch = null;
+        }
 
         if (_sink is not null)
         {
