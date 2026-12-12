@@ -83,6 +83,14 @@ internal sealed class PowerRecovery : IDisposable
     /// </summary>
     private const int ClockGapMs = 5000;
 
+    /// <summary>
+    /// 心跳只在"像是卡了一下"的量级上起抑制作用的封顶值：间隔一旦到了 30 秒，无论心跳
+    /// 多新都按睡过处理。因为后台线程在部分平台的睡眠/节流状态下仍可能被调度，那时心跳
+    /// 是新的而 UI 确实停了几十秒——按卡顿放过就等于把唯一有效的兜底关掉了。而 UI 真卡
+    /// 30 秒的场合，重接一次本来就是该做的事。
+    /// </summary>
+    private const int MaxStallMs = 30000;
+
     private readonly Dispatcher _dispatcher;
 
     private readonly Action _recover;
@@ -189,8 +197,9 @@ internal sealed class PowerRecovery : IDisposable
         // 再问一句"是只有我这条线程停了，还是整个进程都停了"。线程池心跳还新，说明
         // 进程一直在跑，只是 UI 被某次重建/GC/背景抓取拖住了——那不是睡眠，不恢复。
         // 真睡过去时心跳和 UI 一起停，这里读到的会是同一个大间隔。
+        // 但只在 MaxStallMs 以内信它：见该常量的说明。
         long beatAge = Environment.TickCount64 - Volatile.Read(ref _beat);
-        if (beatAge < ClockGapMs)
+        if (beatAge < ClockGapMs && gap < MaxStallMs)
         {
             Diag.Write($"clock gap {gap / 1000.0:0.0}s ignored (ui stall, beat {beatAge / 1000.0:0.0}s)");
             return;
