@@ -97,6 +97,23 @@ internal sealed class RawInputWatcher : IDisposable
                    $"err={Marshal.GetLastWin32Error()}");
     }
 
+    /// <summary>
+    /// 重新接收窗口并重注册。睡眠恢复后调用，见 <see cref="PowerRecovery"/>。
+    /// </summary>
+    /// <remarks>
+    /// 休眠会重新枚举 HID 设备：内置键盘的 Raw Input 注册在部分机型上恢复后就不再投递，
+    /// 而 <see cref="RegisterRawInputDevices"/> 对同一窗口重复调用不会重新结算设备集合。
+    /// 换一个接收窗口、从零注册一遍是这里最省事也最可靠的做法——窗口本身是 1×1 的
+    /// 消息泵，重建没有可见代价。
+    /// </remarks>
+    public void Restart()
+    {
+        Dispose();
+        Array.Clear(_down);
+        Array.Clear(_downAt);
+        Start();
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg != NativeMethods.WM_INPUT) return IntPtr.Zero;

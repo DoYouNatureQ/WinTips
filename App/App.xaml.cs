@@ -19,6 +19,7 @@ public partial class App : Application
     private OsdController? _osd;
     private InputStateWatcher? _input;
     private ForegroundWatcher? _focus;
+    private PowerRecovery? _recovery;
     private TrayService? _tray;
     private SettingsWindow? _settings;
 
@@ -120,6 +121,13 @@ public partial class App : Application
 
         _focus.Start();
 
+        // 睡眠/休眠/解锁之后把上面这套链路重接一遍。三条捕获路径都在启动时接好一次，
+        // 之后没有任何重接动作——睡眠恰恰会把它们各自弄坏一次（系统静默摘钩子、HID 重新
+        // 枚举让 Raw Input 失效、EC 复位改掉 NumLock 让基线错位），症状却都是"按键没反应"。
+        // 见 PowerRecovery 的注释。
+        _recovery = new PowerRecovery(Dispatcher, RecoverAfterResume);
+        _recovery.Start();
+
         _tray = new TrayService(ShowSettings, Shutdown, (k, s) => _osd.ShowTest(k, s));
 
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
@@ -152,8 +160,34 @@ public partial class App : Application
         }));
     }
 
-    private void ShowWelcomeIfFirstRun(AppSettings settings)
+    /// <summary>
+    /// 睡醒之后的重接：四件事一起做，不猜是哪一环断了。
+    /// </summary>
+    /// <remarks>
+    /// 四件都是幂等的，多做一次的成本是毫秒级；而漏做一件的后果都是"按键没反应"，
+    /// 现场分不出来。执行时机由 <see cref="PowerRecovery"/> 决定（UI 线程 + 应用空闲）。
+    /// </remarks>
+    private void RecoverAfterResume()
     {
+        // 1) 低级钩子：系统摘钩子不通知，Installed 仍是 true，只能重建。
+        _hook?.Reinstall();
+
+        // 2) Raw Input：HID 重新枚举后原来的注册可能不再投递，换接收窗口重注册。
+        _raw?.Restart();
+
+        // 3) 锁定键基线：睡眠期间 NumLock/CapsLock 可能被固件或锁屏上的操作改掉，
+        //    不重读的话之后每张卡片显示的开/关都是反的。
+        LockState.Resync();
+
+        // 4) 卡片窗口：分层表面可能已经失效（画不出内容），丢掉重建成一个新的。
+        _osd?.RebuildWindow();
+
+        // 重建后立刻热一次：否则恢复后的第一张卡片要现场等首帧渲染，看起来像慢半拍。
+        try { _osd?.PreWarm(); }
+        catch (Exception ex) { LogException(ex); }
+    }
+
+    private void ShowWelcomeIfFirstRun(AppSettings settings)    {
         if (settings.WelcomeShown) return;
 
         settings.WelcomeShown = true;
@@ -223,6 +257,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        _recovery?.Dispose();
         AppSettings.FlushPendingSave();
         _hook?.Dispose();
         _poll?.Dispose();

@@ -34,6 +34,32 @@ internal sealed class OsdController
     public void PreWarm() => Window.PreWarm();
 
     /// <summary>
+    /// 丢掉当前卡片窗口，下一张提示重新建一个。睡眠恢复后调用，见 <see cref="PowerRecovery"/>。
+    /// </summary>
+    /// <remarks>
+    /// 卡片是分层窗口（AllowsTransparency + WS_EX_LAYERED），合成表面挂在 DWM 上。显卡驱动
+    /// 复位（TDR）、DWM 重建、显示拓扑变化之后这块表面可能整块失效：窗口还在、Show 也返回
+    /// 成功，就是画不出内容——现场表现和"根本没弹"完全一样，日志里还全是正常的 show 行。
+    /// 窗口只是一次性对象，重建的代价是下一张卡片多一帧，比留着一个可能永远画不出东西的
+    /// 窗口划算。
+    /// </remarks>
+    public void RebuildWindow()
+    {
+        // 剪贴板合并窗口期也停掉：否则它会在 800ms 后拿一张刚关掉的窗口去显示。
+        _clipPending.Stop();
+
+        var window = _window;
+        _window = null;
+        if (window is null) return;
+
+        window.ClipboardUpdated -= OnClipboardUpdated;
+        try { window.Close(); }
+        catch (Exception ex) { Diag.Write($"osd rebuild close failed: {ex.Message}"); }
+
+        Diag.Write("osd window rebuilt");
+    }
+
+    /// <summary>
     /// 卡片或它的前置状态（剪贴板合并窗口期）是否在场。空闲收缩（<see cref="MemoryTrim"/>）
     /// 靠它判断「UI 上没有任何东西」。WPF 的 IsVisible 在 Show 后、隐藏动画期间都是 true，
     /// 所以这里不会在卡片淡出 halfway 时误判空闲。
