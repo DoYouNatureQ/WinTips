@@ -46,6 +46,9 @@ internal sealed class OsdController
     public void RebuildWindow()
     {
         // 剪贴板合并窗口期也停掉：否则它会在 800ms 后拿一张刚关掉的窗口去显示。
+        // 代价是这一次"复制/剪切"的提示会被吞掉——按下与剪贴板真正更新之间正好睡了觉，
+        // 属于极端情形；写一行日志让它可见，而不是悄悄消失。
+        if (_clipPending.IsEnabled) Diag.Write("clip intent dropped by rebuild");
         _clipPending.Stop();
 
         var window = _window;

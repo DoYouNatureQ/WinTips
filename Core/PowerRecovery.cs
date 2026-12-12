@@ -105,6 +105,14 @@ internal sealed class PowerRecovery : IDisposable
     /// <summary>上一跳的墙上时钟（ticks）。第二只表，见 <see cref="OnWatchTick"/>。</summary>
     private long _lastWall;
 
+    /// <summary>
+    /// 线程池心跳：最近一次跳动时刻。用来分辨"整个进程被挂起"和"只是 UI 线程被拖住"——
+    /// UI 卡死时线程池照样跳，这个数就是新的；真睡过去时它和 UI 一起停，才会变旧。
+    /// </summary>
+    private long _beat;
+
+    private Timer? _beatTimer;
+
     /// <summary>已释放。置位后排队中的恢复不再执行——否则退出途中会把刚拆掉的钩子装回去。</summary>
     private volatile bool _disposed;
 
@@ -141,6 +149,11 @@ internal sealed class PowerRecovery : IDisposable
         // 兜底看门狗：不依赖任何通知，只看时钟有没有跳过一大段。
         _lastTick = Environment.TickCount64;
         _lastWall = DateTime.UtcNow.Ticks;
+
+        // 心跳跑在线程池上，不进 UI 队列：UI 线程被拖住时它照跳，用来区分"卡"和"睡"。
+        _beat = Environment.TickCount64;
+        _beatTimer = new Timer(_ => Volatile.Write(ref _beat, Environment.TickCount64), null, 1000, 1000);
+
         _watch = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromSeconds(1)
@@ -153,10 +166,11 @@ internal sealed class PowerRecovery : IDisposable
         Diag.Write($"power recovery armed, sink=0x{_sink.Handle:X}");
     }
 
-    /// <summary>每秒一跳，量两次之间的间隔；跳过一大段说明进程被挂起过（睡眠/休眠）。</summary>
+    /// <summary>每秒一跳，量两次之间的间隔；跳过一大段且心跳也停了，才说明睡过一觉。</summary>
     /// <remarks>
     /// 两只表取大的：单调计时在 S0ix 下照走，传统 S3 下未必；墙上钟一定走过睡眠，但会被
     /// 校时拨动。任一失效都还有另一只。首次触发时间隔同样是 1 秒，不会误判。
+    /// 加上线程池心跳这一条，是为了把"进程被挂起"和"UI 线程被拖住"分开——后者不该恢复。
     /// </remarks>
     private void OnWatchTick(object? sender, EventArgs e)
     {
@@ -171,6 +185,16 @@ internal sealed class PowerRecovery : IDisposable
         // 校时把钟往回拨时 wallGap 是负数，取大就自然忽略掉了。
         long gap = Math.Max(tickGap, wallGap);
         if (gap < ClockGapMs) return;
+
+        // 再问一句"是只有我这条线程停了，还是整个进程都停了"。线程池心跳还新，说明
+        // 进程一直在跑，只是 UI 被某次重建/GC/背景抓取拖住了——那不是睡眠，不恢复。
+        // 真睡过去时心跳和 UI 一起停，这里读到的会是同一个大间隔。
+        long beatAge = Environment.TickCount64 - Volatile.Read(ref _beat);
+        if (beatAge < ClockGapMs)
+        {
+            Diag.Write($"clock gap {gap / 1000.0:0.0}s ignored (ui stall, beat {beatAge / 1000.0:0.0}s)");
+            return;
+        }
 
         Schedule($"clock gap {gap / 1000.0:0.0}s");
     }
@@ -262,6 +286,9 @@ internal sealed class PowerRecovery : IDisposable
             _watch.Tick -= OnWatchTick;
             _watch = null;
         }
+
+        _beatTimer?.Dispose();
+        _beatTimer = null;
 
         if (_sink is not null)
         {
