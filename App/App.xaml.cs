@@ -23,6 +23,13 @@ public partial class App : Application
     private TrayService? _tray;
     private SettingsWindow? _settings;
 
+    /// <summary>
+    /// 调试开关：设 WINTIPS_NO_HOOK=1 时根本不装低级钩子。目的是能单独验证"没有钩子时
+    /// Raw Input 是否自足"——提权的管理员窗口前台时，钩子本来就等于不存在，这个开关能在
+    /// 普通窗口上把同样的处境复现出来。恢复时也要认它，否则重接会把钩子偷偷装回来。
+    /// </summary>
+    private readonly bool _hookDisabled = Environment.GetEnvironmentVariable("WINTIPS_NO_HOOK") == "1";
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -90,10 +97,8 @@ public partial class App : Application
         // （不把内部状态同步进 IMM32 转换模式）靠它推断翻面，见 InputStateWatcher。
         _hook.SoloShiftReleased += () => _input!.OnSoloShift();
 
-        // 调试用：设 WINTIPS_NO_HOOK=1 就不装低级钩子。目的是能单独验证"没有钩子时
-        // Raw Input 是否自足"——提权的管理员窗口前台时，钩子本来就等于不存在，
-        // 这个开关能在普通窗口上把同样的处境复现出来。
-        if (Environment.GetEnvironmentVariable("WINTIPS_NO_HOOK") != "1")
+        // 调试用：设 WINTIPS_NO_HOOK=1 就不装低级钩子（见 _hookDisabled 的注释）。
+        if (!_hookDisabled)
             _hook.Install();
 
         // 低级钩子在前台是提权窗口时会被 UIPI 掐断，系统干脆不回调。两条兜底并着上：
@@ -170,7 +175,8 @@ public partial class App : Application
     private void RecoverAfterResume()
     {
         // 1) 低级钩子：系统摘钩子不通知，Installed 仍是 true，只能重建。
-        _hook?.Reinstall();
+        //    WINTIPS_NO_HOOK 调试开关下不重装，见 Reinstall 的参数说明。
+        _hook?.Reinstall(install: !_hookDisabled);
 
         // 2) Raw Input：HID 重新枚举后原来的注册可能不再投递，换接收窗口重注册。
         _raw?.Restart();

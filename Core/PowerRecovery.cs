@@ -43,10 +43,16 @@ namespace WinTips.Core;
 /// 唤醒通知一条都没进来——那 5 分钟前台是安全锁屏，本进程的窗口在另一个桌面上，广播到不了。
 /// 要是某天唤醒不需要解锁（定时唤醒、取消了唤醒密码、开着屏幕直接回来），就一条都没有。
 ///
-/// 所以还有第三条路：<b>不看通知，看时钟跳变</b>。每秒比对一次
-/// <see cref="Environment.TickCount64"/>（这个计数在睡眠期间照走），正常间隔是 1 秒上下；
-/// 一旦某次跳了 5 秒以上，只能是进程被挂起过——睡过去又回来了，直接恢复。这条路跟通知、
-/// 桌面、会话状态全都无关，是兜底。
+/// 所以还有第三条路：<b>不看通知，看两只表</b>。每秒比对一次单调计时
+/// <see cref="Environment.TickCount64"/> 和墙上时钟，正常间隔都是 1 秒上下；只要其中任一
+/// 跳了 5 秒以上，就是进程被挂起过——睡过去又回来了，直接恢复。这条路跟通知、桌面、
+/// 会话状态全都无关，是兜底。
+/// <para>
+/// 为什么非要两只表：<see cref="Environment.TickCount64"/> 在新型待机（S0ix）下照走，但
+/// 传统 S3 里 CPU 是真停的，这个计数跨不跨睡眠取决于平台；墙上钟一定走过睡眠（它就是
+/// RTC），但校时能往前跳一大截。取两者中较大的那个，任一只表失效都还有另一只兜着；
+/// 校时误判的代价只是一次幂等重接，可以接受。
+/// </para>
 /// </remarks>
 internal sealed class PowerRecovery : IDisposable
 {
@@ -93,8 +99,14 @@ internal sealed class PowerRecovery : IDisposable
     /// <summary>时钟跳变看门狗。</summary>
     private DispatcherTimer? _watch;
 
-    /// <summary>上一跳的时刻，与 <see cref="_watch"/> 配合量跳变。</summary>
+    /// <summary>上一跳的单调计时（毫秒），与 <see cref="_watch"/> 配合量跳变。</summary>
     private long _lastTick;
+
+    /// <summary>上一跳的墙上时钟（ticks）。第二只表，见 <see cref="OnWatchTick"/>。</summary>
+    private long _lastWall;
+
+    /// <summary>已释放。置位后排队中的恢复不再执行——否则退出途中会把刚拆掉的钩子装回去。</summary>
+    private volatile bool _disposed;
 
     private bool _subscribed;
 
@@ -128,6 +140,7 @@ internal sealed class PowerRecovery : IDisposable
 
         // 兜底看门狗：不依赖任何通知，只看时钟有没有跳过一大段。
         _lastTick = Environment.TickCount64;
+        _lastWall = DateTime.UtcNow.Ticks;
         _watch = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromSeconds(1)
@@ -140,14 +153,23 @@ internal sealed class PowerRecovery : IDisposable
         Diag.Write($"power recovery armed, sink=0x{_sink.Handle:X}");
     }
 
-    /// <summary>每秒一跳，量两次之间的时钟间隔；跳过一大段说明进程被挂起过（睡眠/休眠）。</summary>
+    /// <summary>每秒一跳，量两次之间的间隔；跳过一大段说明进程被挂起过（睡眠/休眠）。</summary>
+    /// <remarks>
+    /// 两只表取大的：单调计时在 S0ix 下照走，传统 S3 下未必；墙上钟一定走过睡眠，但会被
+    /// 校时拨动。任一失效都还有另一只。首次触发时间隔同样是 1 秒，不会误判。
+    /// </remarks>
     private void OnWatchTick(object? sender, EventArgs e)
     {
-        long now = Environment.TickCount64;
-        long gap = now - _lastTick;
-        _lastTick = now;
+        long tickNow = Environment.TickCount64;
+        long tickGap = tickNow - _lastTick;
+        _lastTick = tickNow;
 
-        // 首次触发时 _lastTick 是启动时刻，间隔同样是 1 秒，不会误判。
+        long wallNow = DateTime.UtcNow.Ticks;
+        long wallGap = (wallNow - _lastWall) / TimeSpan.TicksPerMillisecond;
+        _lastWall = wallNow;
+
+        // 校时把钟往回拨时 wallGap 是负数，取大就自然忽略掉了。
+        long gap = Math.Max(tickGap, wallGap);
         if (gap < ClockGapMs) return;
 
         Schedule($"clock gap {gap / 1000.0:0.0}s");
@@ -202,6 +224,11 @@ internal sealed class PowerRecovery : IDisposable
         _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
             Interlocked.Exchange(ref _pending, 0);
+
+            // 已经 Dispose 了就不再干活：退出途中排进来的这一发会把刚拆掉的钩子、
+            // 刚关掉的 sink 窗口又建回去。
+            if (_disposed) return;
+
             _lastRecoverAt = Environment.TickCount64;
 
             Diag.Write($"recover begin ({reason})");
@@ -221,6 +248,8 @@ internal sealed class PowerRecovery : IDisposable
     public void Dispose()
     {
         if (!_subscribed) return;
+
+        _disposed = true;
 
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;

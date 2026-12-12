@@ -58,17 +58,33 @@ internal static class LockState
     private static void Read(string reason)
     {
         var parts = new System.Text.StringBuilder();
+        var kinds = new System.Collections.Generic.List<TipKind>(3);
+        var values = new System.Collections.Generic.List<bool?>(3);
 
         foreach (var kind in new[] { TipKind.CapsLock, TipKind.NumLock, TipKind.ScrollLock })
         {
-            int index = Index(kind);
-            if (index < 0) continue;
+            if (Index(kind) < 0) continue;
 
+            // 读系统这一步放在锁外：AttachThreadInput + GetKeyState 要几毫秒，不该让
+            // 按键路径的 Toggle/Accept 陪着等。
             bool? value = TryReadFromForeground(kind);
-            if (value is not null) On[index] = value.Value;
+            kinds.Add(kind);
+            values.Add(value);
 
             if (parts.Length > 0) parts.Append(' ');
             parts.Append(kind).Append('=').Append(value is null ? "?" : value.Value ? "on" : "off");
+        }
+
+        // 只有"写回"这一小段进 Gate，与 Toggle 的翻转互斥：否则采样路径若真在别的线程上
+        // 跑，重读基线的那一瞬间会和一次翻转交错，On[] 停在两者之间的中间态。
+        // 读不到（前台是提权/受保护窗口）时保留原值，不拿猜测覆盖。
+        lock (Gate)
+        {
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (values[i] is null) continue;
+                On[Index(kinds[i])] = values[i]!.Value;
+            }
         }
 
         Diag.Write($"lock {reason} {parts}");
