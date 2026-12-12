@@ -53,6 +53,13 @@ internal sealed class OsdController
         if (window is null) return;
 
         window.ClipboardUpdated -= OnClipboardUpdated;
+
+        // 先把窗口自身的计时器、预热订阅、在飞的动画停掉再销毁。恢复常常发生在
+        // "卡片正显示/正退场"的时刻，直接 Close() 会留下还在触发的回调，
+        // 它们在已关闭的窗口上改 Left/Top 或跑动画，抛 InvalidOperationException。
+        try { window.ShutdownForRebuild(); }
+        catch (Exception ex) { Diag.Write($"osd rebuild shutdown failed: {ex.Message}"); }
+
         try { window.Close(); }
         catch (Exception ex) { Diag.Write($"osd rebuild close failed: {ex.Message}"); }
 

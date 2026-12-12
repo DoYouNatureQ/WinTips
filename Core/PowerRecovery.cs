@@ -217,7 +217,9 @@ internal sealed class PowerRecovery : IDisposable
     private void Schedule(string reason)
     {
         // 刚恢复完，同一轮唤醒的尾随通知（0x12 之后紧跟的 0x07）直接丢掉。
-        if (Environment.TickCount64 - _lastRecoverAt < SameResumeWindowMs) return;
+        // Schedule 会被 SystemEvents 的广播线程调到，_lastRecoverAt 却是在 UI 线程写的，
+        // 所以按挥发读写来访问，不指望 x64 的对齐语义。
+        if (Environment.TickCount64 - Volatile.Read(ref _lastRecoverAt) < SameResumeWindowMs) return;
 
         if (Interlocked.Exchange(ref _pending, 1) == 1) return;
 
@@ -229,7 +231,7 @@ internal sealed class PowerRecovery : IDisposable
             // 刚关掉的 sink 窗口又建回去。
             if (_disposed) return;
 
-            _lastRecoverAt = Environment.TickCount64;
+            Volatile.Write(ref _lastRecoverAt, Environment.TickCount64);
 
             Diag.Write($"recover begin ({reason})");
             try
