@@ -187,7 +187,8 @@ public partial class App : Application
         catch (Exception ex) { LogException(ex); }
     }
 
-    private void ShowWelcomeIfFirstRun(AppSettings settings)    {
+    private void ShowWelcomeIfFirstRun(AppSettings settings)
+    {
         if (settings.WelcomeShown) return;
 
         settings.WelcomeShown = true;
