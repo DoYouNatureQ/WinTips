@@ -1,3 +1,4 @@
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -24,18 +25,54 @@ namespace WinTips.Core;
 ///
 /// 所以这里不猜是哪一环，恢复时四件事一起做。四件都是幂等的，多做一次的成本是毫秒级。
 ///
-/// 事件来源选 <see cref="SystemEvents"/> 而不是窗口的 WM_POWERBROADCAST：卡片窗口是按需
-/// 创建、随时可能被 <see cref="OsdController.RebuildWindow"/> 丢掉的，消息钩子不能挂在
-/// 一个寿命不确定的窗口上。SystemEvents 挂在进程上，到期由它自己派发。
+/// 事件来源有两路，缺一不可：
+/// <list type="number">
+/// <item><see cref="SystemEvents"/> 负责"锁屏→解锁"（SessionUnlock）以及系统主动派发的
+/// 恢复通知。挂在进程上，不依赖任何一个可能被丢掉的窗口。</item>
+/// <item>一个 1×1 的自建消息窗口直接收 WM_POWERBROADCAST。必须自己收，因为
+/// <see cref="SystemEvents"/> 只把 PBT_APMRESUMESUSPEND / PBT_APMRESUMECRITICAL 映射成
+/// <see cref="PowerModes.Resume"/>，把 PBT_APMRESUMEAUTOMATIC 丢掉了——而定时唤醒、
+/// 网卡唤醒、部分机器的合盖唤醒只发后者。<b>实测</b>：往 SystemEvents 的广播窗口投
+/// 0x12 不会引发任何回调，投 0x07/0x06 才会。</item>
+/// </list>
+/// 两路都汇到 <see cref="Schedule"/>，由它合并同一轮的重复通知、并挡掉刚恢复完就跟着来的
+/// 那一发。
 /// </remarks>
 internal sealed class PowerRecovery : IDisposable
 {
+    private const int WM_POWERBROADCAST = 0x0218;
+
+    private const int PBT_APMRESUMECRITICAL = 0x0006;
+
+    private const int PBT_APMRESUMESUSPEND = 0x0007;
+
+    private const int PBT_APMRESUMEAUTOMATIC = 0x0012;
+
+    /// <summary>WS_POPUP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE：不进 Alt+Tab、不抢焦点。</summary>
+    private const int WS_POPUP = unchecked((int)0x80000000);
+
+    private const int WS_EX_TOOLWINDOW = 0x00000080;
+
+    private const int WS_EX_NOACTIVATE = 0x08000000;
+
+    /// <summary>
+    /// 同一次唤醒里 0x12 与 0x07 常常只隔几毫秒，多半在派发之前就被 <see cref="_pending"/>
+    /// 合掉了；但要是恢复已经跑完它们才到，就会白重建一次窗口。用这个时间窗挡掉。
+    /// </summary>
+    private const int SameResumeWindowMs = 2000;
+
     private readonly Dispatcher _dispatcher;
 
     private readonly Action _recover;
 
     /// <summary>合并开关：恢复时 PowerModeChanged 与 SessionSwitch 常常前后脚到达。</summary>
     private int _pending;
+
+    /// <summary>上一次真正执行恢复的时刻，用于挡住同一轮唤醒的尾随通知。</summary>
+    private long _lastRecoverAt;
+
+    /// <summary>自建的 1×1 广播接收窗口。</summary>
+    private HwndSource? _sink;
 
     private bool _subscribed;
 
@@ -55,9 +92,38 @@ internal sealed class PowerRecovery : IDisposable
         // 合盖休眠走的是 PowerModeChanged；但"锁屏→解锁"这条路上它不一定来，
         // 解锁后钩子同样可能已经没了，所以两个都挂。
         SystemEvents.SessionSwitch += OnSessionSwitch;
+
+        _sink = new HwndSource(new HwndSourceParameters("WinTipsPowerSink")
+        {
+            WindowStyle = WS_POPUP,
+            ExtendedWindowStyle = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            Width = 1,
+            Height = 1,
+            PositionX = -32000,
+            PositionY = -32000
+        });
+        _sink.AddHook(WndProc);
+
         _subscribed = true;
 
-        Diag.Write("power recovery armed");
+        Diag.Write($"power recovery armed, sink=0x{_sink.Handle:X}");
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WM_POWERBROADCAST) return IntPtr.Zero;
+
+        // 只认"唤醒"。PBT_APMSUSPEND(0x04) 是进入睡眠的通知，那时做什么都晚。
+        switch (wParam.ToInt32())
+        {
+            case PBT_APMRESUMEAUTOMATIC:
+            case PBT_APMRESUMESUSPEND:
+            case PBT_APMRESUMECRITICAL:
+                Schedule($"power broadcast 0x{wParam.ToInt32():X2}");
+                break;
+        }
+
+        return IntPtr.Zero;
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
@@ -81,11 +147,15 @@ internal sealed class PowerRecovery : IDisposable
     /// </remarks>
     private void Schedule(string reason)
     {
+        // 刚恢复完，同一轮唤醒的尾随通知（0x12 之后紧跟的 0x07）直接丢掉。
+        if (Environment.TickCount64 - _lastRecoverAt < SameResumeWindowMs) return;
+
         if (Interlocked.Exchange(ref _pending, 1) == 1) return;
 
         _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
         {
             Interlocked.Exchange(ref _pending, 0);
+            _lastRecoverAt = Environment.TickCount64;
 
             Diag.Write($"recover begin ({reason})");
             try
@@ -107,6 +177,14 @@ internal sealed class PowerRecovery : IDisposable
 
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
+
+        if (_sink is not null)
+        {
+            _sink.RemoveHook(WndProc);
+            _sink.Dispose();
+            _sink = null;
+        }
+
         _subscribed = false;
     }
 }
