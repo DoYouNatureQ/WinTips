@@ -122,6 +122,8 @@ public partial class SettingsWindow : Window
         if (StartupHint.Visibility == Visibility.Visible) ShowStartupHint(_lastStartupResult);
         RebuildFontChoices();
         ApplyUpdateState();
+        // 提示文案是代码赋值的，不是 loc:Tr 绑定，切换语言后要跟着重算一次。
+        RefreshGlassUi();
     }
 
     private void ApplyTheme()
@@ -212,6 +214,7 @@ public partial class SettingsWindow : Window
     }
 
     private bool _syncingPlacement;
+    private bool _syncingGlass;
 
     private void LoadPlacement()
     {
@@ -268,13 +271,21 @@ public partial class SettingsWindow : Window
 
     private void RefreshGlassUi()
     {
-        bool on = GlassToggle.IsChecked == true;
-
-        // 能不能真的做成玻璃，不只是这个开关说了算：系统「透明效果」关掉、高对比度、
-        // 省电模式下卡片都会退回不透明样式，这时滑块调的是一层根本不存在的纱。
-        // 与其让它看着能用却没反应，不如按实际情况禁用并写清原因。
+        // 能不能真的做成玻璃，不只是开关说了算：系统「透明效果」关掉、高对比度、
+        // 省电模式，或者这台机器根本没有可用的模糊实现时，卡片都会退回不透明样式。
+        // 那种情况下开关和滑块调的都是一层不存在的纱，索性显示为关并锁住，不让用户
+        // 拨到空转状态；用户原来的偏好仍留在设置里，条件恢复后照原样显示。
         bool systemOk = ThemeHelper.GlassAllowed;
-        bool usable = on && systemOk;
+        bool glassable = ThemeHelper.GlassAvailable;
+
+        _syncingGlass = true;
+        try { GlassToggle.IsChecked = glassable && AppSettings.Instance.TipGlass; }
+        finally { _syncingGlass = false; }
+        GlassToggle.IsEnabled = glassable;
+        GlassToggle.Opacity = glassable ? 1 : 0.45;
+
+        bool on = glassable && AppSettings.Instance.TipGlass;
+        bool usable = on;
         GlassOpacitySlider.IsEnabled = usable;
         GlassOpacityLabel.Opacity = usable ? 1 : 0.45;
         GlassOpacityText.Opacity = usable ? 1 : 0.45;
@@ -285,7 +296,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        GlassHint.Text = Loc.T(systemOk ? "GlassHintToggleOff" : "GlassHintSystemOff");
+        GlassHint.Text = Loc.T(!systemOk ? "GlassHintSystemOff"
+            : !glassable ? "GlassHintNoBackdrop" : "GlassHintToggleOff");
         GlassHint.Visibility = Visibility.Visible;
     }
 
@@ -367,8 +379,8 @@ public partial class SettingsWindow : Window
 
         TipScaleSlider.ValueChanged += (_, e) => ApplyTipScale(e.NewValue);
 
-        GlassToggle.Checked += (_, _) => ApplyGlass(true);
-        GlassToggle.Unchecked += (_, _) => ApplyGlass(false);
+        GlassToggle.Checked += (_, _) => { if (_syncingGlass) return; ApplyGlass(true); };
+        GlassToggle.Unchecked += (_, _) => { if (_syncingGlass) return; ApplyGlass(false); };
         GlassOpacitySlider.ValueChanged += (_, e) => ApplyGlassOpacity(e.NewValue);
 
         ResetScaleBtn.Click += (_, _) =>
