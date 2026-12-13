@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Markup;
@@ -149,7 +149,7 @@ public static class Loc
             "Unschärfeeffekt", "ぼかし効果", "Эффект размытия",
             "Efecto de desenfoque", "Efeito de desfoque");
         Add("RowGlassOpacity",
-            "透明度", "透明度", "Opacity",
+            "不透明度", "不透明度", "Opacity",
             "Deckkraft", "不透明度", "Непрозрачность",
             "Opacidad", "Opacidade");
         Add("GlassHintSystemOff",
