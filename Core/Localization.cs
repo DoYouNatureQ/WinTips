@@ -413,6 +413,19 @@ public static class Loc
             "Внешний вид и анимация уведомления повторяют дизайн LockWindow из FluentFlyout (GPL-3.0); код — независимая реализация. Сам WinTips распространяется по GPL-3.0, лицензии совместимы.",
             "El aspecto y el movimiento de la ventana emergente se inspiran en el diseño LockWindow de FluentFlyout (GPL-3.0); el código es una implementación independiente. WinTips también usa GPL-3.0, por lo que las licencias son compatibles.",
             "O visual e o movimento da janela flutuante são inspirados no design LockWindow do FluentFlyout (GPL-3.0); o código é uma implementação independente. O WinTips também usa GPL-3.0, portanto as licenças são compatíveis.");
+        Add("LicenseContributorsTitle",
+            "贡献者", "貢獻者", "Contributors",
+            "Mitwirkende", "貢献者", "Участники",
+            "Colaboradores", "Colaboradores");
+        Add("LicenseContributors",
+            "感谢以下伙伴让 WinTips 变得更好：",
+            "感謝以下夥伴讓 WinTips 變得更好：",
+            "Thanks to everyone who made WinTips better:",
+            "Dank an alle, die WinTips besser machen:",
+            "WinTips をより良くしてくれた皆さんに感謝を：",
+            "Благодарим всех, кто делает WinTips лучше:",
+            "Gracias a quienes hacen mejor WinTips:",
+            "Obrigado a todos que tornam o WinTips melhor:");
         Add("LicenseShowAgreement",
             "查看协议全文", "檢視協議全文", "Show full agreement",
             "Vollständige Lizenz anzeigen", "ライセンス全文を表示", "Показать полный текст",

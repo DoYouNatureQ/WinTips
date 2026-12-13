@@ -26,15 +26,18 @@ public partial class LicenseWindow : Window
         ApplyPlatformChrome();
         RefreshSubtitle();
         RefreshAgreementToggle();
+        RefreshContributors();
         ApplyTheme();
         LoadAgreement();
 
         Loc.Changed += OnLocChanged;
         ThemeHelper.Changed += ApplyTheme;
+        Contributors.Changed += OnContributorsChanged;
         Closed += (_, _) =>
         {
             Loc.Changed -= OnLocChanged;
             ThemeHelper.Changed -= ApplyTheme;
+            Contributors.Changed -= OnContributorsChanged;
         };
 
         PreviewKeyDown += (_, e) =>
@@ -59,6 +62,38 @@ public partial class LicenseWindow : Window
     {
         RefreshSubtitle();
         RefreshAgreementToggle();
+        RefreshContributors();
+    }
+
+    private void OnContributorsChanged() =>
+        Dispatcher.BeginInvoke(RefreshContributors);
+
+    private void RefreshContributors()
+    {
+        var logins = Contributors.Cached;
+        if (logins is not { Count: > 0 })
+        {
+            ContributorsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ContributorsPanel.Visibility = Visibility.Visible;
+        ContributorsText.Inlines.Clear();
+        ContributorsText.Inlines.Add(new Run(Loc.T("LicenseContributors")));
+
+        for (int i = 0; i < logins.Count; i++)
+        {
+            if (i > 0) ContributorsText.Inlines.Add(new Run("、"));
+
+            var link = new Hyperlink
+            {
+                NavigateUri = new Uri("https://github.com/" + Uri.EscapeDataString(logins[i])),
+                TextDecorations = null,
+            };
+            link.Inlines.Add(new Run(logins[i]));
+            link.RequestNavigate += OfficialLink_RequestNavigate;
+            ContributorsText.Inlines.Add(link);
+        }
     }
 
     private void RefreshAgreementToggle()
@@ -91,7 +126,9 @@ public partial class LicenseWindow : Window
         Subtitle.Foreground = secondary;
         FontDesc.Foreground = secondary;
         Credit.Foreground = secondary;
+        ContributorsText.Foreground = secondary;
         Sep1.Background = new SolidColorBrush(ThemeHelper.Divider(dark));
+        Sep2.Background = new SolidColorBrush(ThemeHelper.Divider(dark));
 
         AgreementText.Foreground = primary;
         AgreementText.CaretBrush = primary;

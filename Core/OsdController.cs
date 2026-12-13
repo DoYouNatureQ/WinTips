@@ -33,21 +33,8 @@ internal sealed class OsdController
 
     public void PreWarm() => Window.PreWarm();
 
-    /// <summary>
-    /// 丢掉当前卡片窗口，下一张提示重新建一个。睡眠恢复后调用，见 <see cref="PowerRecovery"/>。
-    /// </summary>
-    /// <remarks>
-    /// 卡片是分层窗口（AllowsTransparency + WS_EX_LAYERED），合成表面挂在 DWM 上。显卡驱动
-    /// 复位（TDR）、DWM 重建、显示拓扑变化之后这块表面可能整块失效：窗口还在、Show 也返回
-    /// 成功，就是画不出内容——现场表现和"根本没弹"完全一样，日志里还全是正常的 show 行。
-    /// 窗口只是一次性对象，重建的代价是下一张卡片多一帧，比留着一个可能永远画不出东西的
-    /// 窗口划算。
-    /// </remarks>
     public void RebuildWindow()
     {
-        // 剪贴板合并窗口期也停掉：否则它会在 800ms 后拿一张刚关掉的窗口去显示。
-        // 代价是这一次"复制/剪切"的提示会被吞掉——按下与剪贴板真正更新之间正好睡了觉，
-        // 属于极端情形；写一行日志让它可见，而不是悄悄消失。
         if (_clipPending.IsEnabled) Diag.Write("clip intent dropped by rebuild");
         _clipPending.Stop();
 
@@ -57,9 +44,6 @@ internal sealed class OsdController
 
         window.ClipboardUpdated -= OnClipboardUpdated;
 
-        // 先把窗口自身的计时器、预热订阅、在飞的动画停掉再销毁。恢复常常发生在
-        // "卡片正显示/正退场"的时刻，直接 Close() 会留下还在触发的回调，
-        // 它们在已关闭的窗口上改 Left/Top 或跑动画，抛 InvalidOperationException。
         try { window.ShutdownForRebuild(); }
         catch (Exception ex) { Diag.Write($"osd rebuild shutdown failed: {ex.Message}"); }
 

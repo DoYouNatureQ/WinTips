@@ -62,6 +62,10 @@ public sealed class AppSettings
     /// <summary>上次查询到的远程版本号。比本地新则设置页脚注亮小红点；追平后清空。</summary>
     public string? LatestReleaseVersion { get; set; }
 
+    public DateTime? LastContributorsCheckAt { get; set; }
+
+    public string? ContributorsCache { get; set; }
+
     public string Language { get; set; } = "System";
 
     public string UiFont { get; set; } = "";

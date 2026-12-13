@@ -51,6 +51,11 @@
                         <Border x:Name="Sep1" Height="1" Margin="0,2" Opacity="0.5"/>
                         <TextBlock x:Name="Credit" Text="{loc:Tr LicenseCredit}" FontSize="11.5"
                                    Margin="0,10,0,10" TextWrapping="Wrap"/>
+                        <Border x:Name="Sep2" Height="1" Margin="0,2" Opacity="0.5"/>
+                        <StackPanel x:Name="ContributorsPanel" Margin="0,10,0,10">
+                            <TextBlock Text="{loc:Tr LicenseContributorsTitle}" FontSize="14" FontWeight="Medium"/>
+                            <TextBlock x:Name="ContributorsText" FontSize="11.5" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
