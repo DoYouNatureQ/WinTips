@@ -11,6 +11,9 @@ internal static class DwmChrome
     public static bool SupportsBackdrop { get; } =
         SupportsFluent && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 
+    /// <summary>没有 Fluent 外壳（Win10）时卡片要自己画圆角，靠分层窗口换逐像素 alpha。</summary>
+    public static bool OwnCorners => !SupportsFluent;
+
     public static bool IsCompositionEnabled()
     {
         try { return NativeMethods.DwmIsCompositionEnabled(out bool enabled) == 0 && enabled; }

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows.Markup;
@@ -155,7 +155,7 @@ public static class Loc
         Add("GlassHintSystemOff",
             "系统「透明效果」已关闭，卡片按不透明样式显示。打开它才能调整不透明度。",
             "系統「透明效果」已關閉，卡片以不透明樣式顯示。開啟後才能調整不透明度。",
-            "Windows transparency effects are off, so the card stays opaque. Turn them on to adjust.",
+            "Windows transparency effects are off, so the card stays opaque. Turn them on to adjust the opacity.",
             "Windows-Transparenzeffekte sind aus, die Karte bleibt deckend. Zum Anpassen einschalten.",
             "Windows の透明効果がオフのため、カードは不透明で表示されます。オンにすると調整できます。",
             "Эффекты прозрачности Windows выключены, карточка непрозрачна. Включите их, чтобы настроить.",
@@ -166,10 +166,19 @@ public static class Loc
             "開啟「模糊效果」後可調整不透明度。",
             "Turn on \"Blur effect\" to adjust it.",
             "„Unschärfeeffekt“ einschalten, um die Deckkraft einzustellen.",
-            "「ぼかし効果」をオンにすると濃度を調整できます。",
+            "「ぼかし効果」をオンにすると不透明度を調整できます。",
             "Включите «Эффект размытия», чтобы настроить непрозрачность.",
             "Activa «Efecto de desenfoque» para ajustar la opacidad.",
             "Ative «Efeito de desfoque» para ajustar a opacidade.");
+        Add("GlassHintNoBackdrop",
+            "此系统版本没有可用的模糊实现，卡片按不透明样式显示，无法调整不透明度。",
+            "此系統版本沒有可用的模糊實作，卡片以不透明樣式顯示，無法調整不透明度。",
+            "This Windows version has no blur implementation for the card, so it stays opaque.",
+            "Diese Windows-Version bietet keine Unschärfe für die Karte, sie bleibt deckend.",
+            "この Windows のバージョンではカードのぼかしを利用できないため、不透明で表示されます。",
+            "В этой версии Windows размытие для карточки недоступно, она остаётся непрозрачной.",
+            "Esta versión de Windows no admite desenfoque para la tarjeta, que queda opaca.",
+            "Esta versão do Windows não tem desfoque para o cartão, que fica opaco.");
         Add("RowPosition",
             "提示位置", "提示位置", "Tip position",
             "Position des Hinweises", "通知の位置", "Положение уведомления",
