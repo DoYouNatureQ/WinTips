@@ -54,6 +54,39 @@ public sealed class KeyboardHook : IDisposable
         _hook = NativeMethods.SetWindowsHookExW(NativeMethods.WH_KEYBOARD_LL, _proc, NativeMethods.GetModuleHandleW(null), 0);
     }
 
+    /// <summary>
+    /// 卸了重装。睡眠恢复后调用，见 <see cref="PowerRecovery"/>。
+    /// </summary>
+    /// <remarks>
+    /// 不能写成"没装上才装"（<see cref="Install"/> 那样）：系统摘钩子是静默的——回调超时
+    /// （LowLevelHooksTimeout）之后它会把这一条直接移除，句柄不解、状态不报，<see cref="Installed"/>
+    /// 仍然是 true。<b>只有重建才能确认它真的挂上了</b>，所以这里不看 Installed。
+    ///
+    /// 顺带清空按下表：睡眠期间必然有 KEYUP 没送到（键是在挂起前按下的、或者键被
+    /// 系统在唤醒时复位），残键留着会让"Shift 单独按下"的判定从此数不对。
+    /// </remarks>
+    /// <param name="install">
+    /// 重建后要不要装回去。调试开关 WINTIPS_NO_HOOK=1 时传 false——那个开关的用意就是
+    /// 验证"没有钩子时 Raw Input 是否自足"，恢复时把它偷偷装回来会让这条验证失效。
+    /// 按下表照清，因为它和钩子在不在无关。
+    /// </param>
+    public void Reinstall(bool install = true)
+    {
+        _down.Clear();
+        _shiftSolo = false;
+
+        if (!install)
+        {
+            Dispose();
+            Diag.Write("hook reinstall skipped (WINTIPS_NO_HOOK)");
+            return;
+        }
+
+        Dispose();
+        Install();
+        Diag.Write($"hook reinstall -> 0x{_hook:X}");
+    }
+
     private IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0)

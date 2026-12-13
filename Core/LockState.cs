@@ -41,23 +41,53 @@ internal static class LockState
     /// <summary>
     /// 启动时读一次基线。只在这时借前台线程的输入队列——之后全部靠翻转，不再问系统。
     /// </summary>
-    public static void Initialize()
+    public static void Initialize() => Read("baseline");
+
+    /// <summary>
+    /// 重新读一次基线。睡眠恢复后调用，见 <see cref="PowerRecovery"/>。
+    /// </summary>
+    /// <remarks>
+    /// 这张表只在启动时对齐过一次真实状态，之后全靠"按下即翻转"推算。而睡眠期间锁定键
+    /// 是可能被改的：不少笔记本的 EC 在 S3/S4 复位后按 BIOS 设置重设 NumLock，用户也可能
+    /// 在锁屏界面上按过 CapsLock。基线一旦和真实状态错开，之后每一张卡片的开/关都是反的
+    /// ——看着像坏了，其实三条捕获链路都活着。
+    /// 读不到（前台是提权/受保护窗口）时保留原值，不拿猜测覆盖。
+    /// </remarks>
+    public static void Resync() => Read("resync");
+
+    private static void Read(string reason)
     {
         var parts = new System.Text.StringBuilder();
+        var kinds = new System.Collections.Generic.List<TipKind>(3);
+        var values = new System.Collections.Generic.List<bool?>(3);
 
         foreach (var kind in new[] { TipKind.CapsLock, TipKind.NumLock, TipKind.ScrollLock })
         {
-            int index = Index(kind);
-            if (index < 0) continue;
+            if (Index(kind) < 0) continue;
 
+            // 读系统这一步放在锁外：AttachThreadInput + GetKeyState 要几毫秒，不该让
+            // 按键路径的 Toggle/Accept 陪着等。
             bool? value = TryReadFromForeground(kind);
-            if (value is not null) On[index] = value.Value;
+            kinds.Add(kind);
+            values.Add(value);
 
             if (parts.Length > 0) parts.Append(' ');
             parts.Append(kind).Append('=').Append(value is null ? "?" : value.Value ? "on" : "off");
         }
 
-        Diag.Write($"lock baseline {parts}");
+        // 只有"写回"这一小段进 Gate，与 Toggle 的翻转互斥：否则采样路径若真在别的线程上
+        // 跑，重读基线的那一瞬间会和一次翻转交错，On[] 停在两者之间的中间态。
+        // 读不到（前台是提权/受保护窗口）时保留原值，不拿猜测覆盖。
+        lock (Gate)
+        {
+            for (int i = 0; i < kinds.Count; i++)
+            {
+                if (values[i] is null) continue;
+                On[Index(kinds[i])] = values[i]!.Value;
+            }
+        }
+
+        Diag.Write($"lock {reason} {parts}");
     }
 
     /// <summary>
