@@ -153,8 +153,8 @@ public static class Loc
             "Deckkraft", "不透明度", "Непрозрачность",
             "Opacidad", "Opacidade");
         Add("GlassHintSystemOff",
-            "系统「透明效果」已关闭，卡片按不透明样式显示。打开它才能调整浓度。",
-            "系統「透明效果」已關閉，卡片以不透明樣式顯示。開啟後才能調整濃度。",
+            "系统「透明效果」已关闭，卡片按不透明样式显示。打开它才能调整不透明度。",
+            "系統「透明效果」已關閉，卡片以不透明樣式顯示。開啟後才能調整不透明度。",
             "Windows transparency effects are off, so the card stays opaque. Turn them on to adjust.",
             "Windows-Transparenzeffekte sind aus, die Karte bleibt deckend. Zum Anpassen einschalten.",
             "Windows の透明効果がオフのため、カードは不透明で表示されます。オンにすると調整できます。",
@@ -162,8 +162,8 @@ public static class Loc
             "Los efectos de transparencia de Windows están desactivados; la tarjeta es opaca. Actívalos para ajustar.",
             "Os efeitos de transparência do Windows estão desligados; o cartão fica opaco. Ative-os para ajustar.");
         Add("GlassHintToggleOff",
-            "开启「模糊效果」后可调整浓度。",
-            "開啟「模糊效果」後可調整濃度。",
+            "开启「模糊效果」后可调整不透明度。",
+            "開啟「模糊效果」後可調整不透明度。",
             "Turn on \"Blur effect\" to adjust it.",
             "„Unschärfeeffekt“ einschalten, um die Deckkraft einzustellen.",
             "「ぼかし効果」をオンにすると濃度を調整できます。",
