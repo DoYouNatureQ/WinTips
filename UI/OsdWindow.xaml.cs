@@ -454,6 +454,9 @@ public partial class OsdWindow : Window
 
         _glassVeilBrush = Frozen(Color.FromArgb(alpha, tint.R, tint.G, tint.B));
         GlassPlate.Fill = _glassVeilBrush;
+
+        // 一行就能回答"滑块到底有没有生效"：拖动时看这个数是不是跟着变。
+        Diag.Write($"glass veil alpha={alpha}");
     }
 
     /// <summary>

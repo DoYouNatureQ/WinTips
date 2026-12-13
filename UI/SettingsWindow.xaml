@@ -149,6 +149,8 @@
                                 <TextBlock x:Name="GlassOpacityText" Grid.Column="2" FontSize="12.5" VerticalAlignment="Center"
                                            TextAlignment="Right"/>
                             </Grid>
+                            <TextBlock x:Name="GlassHint" FontSize="11.5" Margin="58,0,0,10" TextWrapping="Wrap"
+                                       Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
 

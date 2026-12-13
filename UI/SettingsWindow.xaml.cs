@@ -50,6 +50,9 @@ public partial class SettingsWindow : Window
         WireEvents();
         TrySetIcon();
 
+        // 系统「透明效果」可能在本页开着的时候被改掉，每次回到本窗口重算一次可用性。
+        Activated += (_, _) => RefreshGlassUi();
+
         Loc.Changed += RefreshValueLabels;
         ThemeHelper.Changed += OnSystemThemeChanged;
         UpdateChecker.Changed += OnUpdateCheckChanged;
@@ -134,6 +137,7 @@ public partial class SettingsWindow : Window
         TipScaleText.Foreground = secondary;
         GlassOpacityLabel.Foreground = secondary;
         GlassOpacityText.Foreground = secondary;
+        GlassHint.Foreground = secondary;
         AnyCopyDesc.Foreground = secondary;
         LanguageDesc.Foreground = secondary;
         LangWindowSwitchDesc.Foreground = secondary;
@@ -265,9 +269,24 @@ public partial class SettingsWindow : Window
     private void RefreshGlassUi()
     {
         bool on = GlassToggle.IsChecked == true;
-        GlassOpacitySlider.IsEnabled = on;
-        GlassOpacityLabel.Opacity = on ? 1 : 0.45;
-        GlassOpacityText.Opacity = on ? 1 : 0.45;
+
+        // 能不能真的做成玻璃，不只是这个开关说了算：系统「透明效果」关掉、高对比度、
+        // 省电模式下卡片都会退回不透明样式，这时滑块调的是一层根本不存在的纱。
+        // 与其让它看着能用却没反应，不如按实际情况禁用并写清原因。
+        bool systemOk = ThemeHelper.GlassAllowed;
+        bool usable = on && systemOk;
+        GlassOpacitySlider.IsEnabled = usable;
+        GlassOpacityLabel.Opacity = usable ? 1 : 0.45;
+        GlassOpacityText.Opacity = usable ? 1 : 0.45;
+
+        if (usable)
+        {
+            GlassHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        GlassHint.Text = Loc.T(systemOk ? "GlassHintToggleOff" : "GlassHintSystemOff");
+        GlassHint.Visibility = Visibility.Visible;
     }
 
     private void ApplyGlass(bool enable)
