@@ -176,12 +176,6 @@ public partial class OsdWindow : Window
 
     private const double GlassStrokeThickness = 1;
 
-    /// <summary>
-    /// 系统圆角（DWMWA_WINDOW_CORNER_PREFERENCE）只有 Win11 认，Win10 上 DWM 一定给直角。
-    /// 这种系统里把窗口换成 WPF 分层窗口，卡片自己画成圆角矩形：四角是真透明（透出桌面），
-    /// 边缘由 WPF 抗锯齿，观感和 Win11 的 DWM 圆角一致，也不必等 DWM 来裁。
-    /// </summary>
-
     /// <summary>缩回时卡片淡到的最低不透明度：留一层底子再随窗口消失，不淡成透明。</summary>
     private const double HideOpacityFloor = 0.9;
 
@@ -403,7 +397,9 @@ public partial class OsdWindow : Window
         // WPF 的透明度。
         bool glass = GlassWanted;
 
-        bool acrylic = !glass && ThemeHelper.AcrylicAllowed &&
+        // 关掉「模糊效果」后不该再给亚克力：那也是一层模糊，
+        // 否则开关关了卡片还是玻璃样子，又是一处看着能用却不对。
+        bool acrylic = !glass && AppSettings.Instance.TipGlass && ThemeHelper.AcrylicAllowed &&
                        DwmChrome.TrySetBackdrop(hwnd, NativeMethods.DWMSBT_TRANSIENTWINDOW);
 
         if (glass) DwmChrome.TrySetBackdrop(hwnd, NativeMethods.DWMSBT_NONE);
