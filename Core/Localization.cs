@@ -164,7 +164,7 @@ public static class Loc
         Add("GlassHintToggleOff",
             "开启「模糊效果」后可调整不透明度。",
             "開啟「模糊效果」後可調整不透明度。",
-            "Turn on \"Blur effect\" to adjust it.",
+            "Turn on \"Blur effect\" to adjust the opacity.",
             "„Unschärfeeffekt“ einschalten, um die Deckkraft einzustellen.",
             "「ぼかし効果」をオンにすると不透明度を調整できます。",
             "Включите «Эффект размытия», чтобы настроить непрозрачность.",

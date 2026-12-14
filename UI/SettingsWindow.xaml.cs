@@ -277,7 +277,9 @@ public partial class SettingsWindow : Window
         // 那种情况下开关和滑块调的都是一层不存在的纱，索性显示为关并锁住，不让用户
         // 拨到空转状态；用户原来的偏好仍留在设置里，条件恢复后照原样显示。
         bool platformReady = ThemeHelper.GlassPlatformReady;
-        bool glassable = ThemeHelper.GlassAvailable;
+        // 复用上面的 platformReady，不再走一遍 GlassAvailable —— 那会把
+        // DwmIsCompositionEnabled 与注册表读各多算一次。
+        bool glassable = platformReady && ThemeHelper.GlassAllowed;
         bool wanted = AppSettings.Instance.TipGlass;
 
         _syncingGlass = true;

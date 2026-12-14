@@ -104,7 +104,9 @@ public partial class TrayMenuWindow : Window
 
         // Win10 没有系统亚克力：同一份「抓桌面快照自己模糊」的兜底用在这儿，
         // 唯一前提是分层窗口的逐像素透明——正好上面已经打开了。
-        _glassActive = DwmChrome.OwnCorners && ThemeHelper.GlassAvailable && AppSettings.Instance.TipGlass;
+        // OwnCorners 为真时 GlassPlatformReady 必为真，所以这里直接与 GlassAllowed；
+        // 写 GlassAvailable 也等价，但会多走一次 DwmIsCompositionEnabled。
+        _glassActive = DwmChrome.OwnCorners && ThemeHelper.GlassAllowed && AppSettings.Instance.TipGlass;
         if (_glassActive)
         {
             Root.BorderThickness = new Thickness(0);
