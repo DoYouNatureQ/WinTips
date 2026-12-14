@@ -49,12 +49,16 @@ internal static class ThemeHelper
     public static bool GlassAllowed => !HighContrast && TransparencyEnabled && !BatterySaver;
 
     /// <summary>
-    /// 卡片到底能不能做成玻璃：系统偏好之外，还得有一条能跑的模糊实现——
-    /// Win11 22H2 起用系统 backdrop，Win10 用自绘分层窗口；夹在中间的 22000–22620
-    /// 两者都没有，只能退回不透明卡片。设置页与卡片都走这一个判定，避免两处口径漂移。
+    /// 本机有没有一条能跑的模糊实现：Win11 22H2 起用系统 backdrop（需要 DWM 合成开着），
+    /// Win10 靠自绘分层窗口；夹在中间的 22000–22620 两者都没有，只能退回不透明卡片。
     /// </summary>
-    public static bool GlassAvailable =>
-        (DwmChrome.SupportsBackdrop || DwmChrome.OwnCorners) && GlassAllowed;
+    public static bool GlassPlatformReady =>
+        (DwmChrome.SupportsBackdrop && DwmChrome.IsCompositionEnabled()) || DwmChrome.OwnCorners;
+
+    /// <summary>
+    /// 卡片到底能不能做成玻璃。设置页与卡片都走这一个判定，避免两处口径漂移。
+    /// </summary>
+    public static bool GlassAvailable => GlassPlatformReady && GlassAllowed;
 
     public static bool IsDarkTheme
     {

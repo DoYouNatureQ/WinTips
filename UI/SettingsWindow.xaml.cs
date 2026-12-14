@@ -275,17 +275,17 @@ public partial class SettingsWindow : Window
         // 省电模式，或者这台机器根本没有可用的模糊实现时，卡片都会退回不透明样式。
         // 那种情况下开关和滑块调的都是一层不存在的纱，索性显示为关并锁住，不让用户
         // 拨到空转状态；用户原来的偏好仍留在设置里，条件恢复后照原样显示。
-        bool systemOk = ThemeHelper.GlassAllowed;
+        bool platformReady = ThemeHelper.GlassPlatformReady;
         bool glassable = ThemeHelper.GlassAvailable;
+        bool wanted = AppSettings.Instance.TipGlass;
 
         _syncingGlass = true;
-        try { GlassToggle.IsChecked = glassable && AppSettings.Instance.TipGlass; }
+        try { GlassToggle.IsChecked = glassable && wanted; }
         finally { _syncingGlass = false; }
         GlassToggle.IsEnabled = glassable;
         GlassToggle.Opacity = glassable ? 1 : 0.45;
 
-        bool on = glassable && AppSettings.Instance.TipGlass;
-        bool usable = on;
+        bool usable = glassable && wanted;
         GlassOpacitySlider.IsEnabled = usable;
         GlassOpacityLabel.Opacity = usable ? 1 : 0.45;
         GlassOpacityText.Opacity = usable ? 1 : 0.45;
@@ -296,8 +296,11 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        GlassHint.Text = Loc.T(!systemOk ? "GlassHintSystemOff"
-            : !glassable ? "GlassHintNoBackdrop" : "GlassHintToggleOff");
+        // 几种成因的解法不同，指错了用户会去改一个没用的开关。
+        GlassHint.Text = Loc.T(!platformReady ? "GlassHintNoBackdrop"
+            : ThemeHelper.HighContrast ? "GlassHintHighContrast"
+            : ThemeHelper.BatterySaver ? "GlassHintBatterySaver"
+            : glassable ? "GlassHintToggleOff" : "GlassHintSystemOff");
         GlassHint.Visibility = Visibility.Visible;
     }
 

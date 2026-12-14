@@ -181,7 +181,7 @@ public partial class OsdWindow : Window
     /// 这种系统里把窗口换成 WPF 分层窗口，卡片自己画成圆角矩形：四角是真透明（透出桌面），
     /// 边缘由 WPF 抗锯齿，观感和 Win11 的 DWM 圆角一致，也不必等 DWM 来裁。
     /// </summary>
-    private static readonly bool OwnCorners = !DwmChrome.SupportsFluent;
+    private static readonly bool OwnCorners = DwmChrome.OwnCorners;
 
     /// <summary>缩回时卡片淡到的最低不透明度：留一层底子再随窗口消失，不淡成透明。</summary>
     private const double HideOpacityFloor = 0.9;
@@ -424,9 +424,9 @@ public partial class OsdWindow : Window
     /// 玻璃卡片有两套实现：Win11 上系统亚克力兜底，其余情况靠抓桌面快照自己模糊。
     /// 后者纯 GDI，不需要 DWM，只要有逐像素 alpha 就能跑——Win11 是 DWM 给的，
     /// Win10 是我们把窗口换成分层窗口换来的（见 OwnCorners），所以 Win10 也有模糊。
+    /// 能不能用统一问 ThemeHelper，设置页的滑块也看同一个答案。
     private static bool GlassWanted =>
-        (DwmChrome.SupportsBackdrop || OwnCorners) &&
-        ThemeHelper.GlassAllowed && AppSettings.Instance.TipGlass;
+        ThemeHelper.GlassAvailable && AppSettings.Instance.TipGlass;
 
     private void ApplyCardLayers(bool glass, bool dark)
     {
@@ -454,9 +454,6 @@ public partial class OsdWindow : Window
 
         _glassVeilBrush = Frozen(Color.FromArgb(alpha, tint.R, tint.G, tint.B));
         GlassPlate.Fill = _glassVeilBrush;
-
-        // 一行就能回答"滑块到底有没有生效"：拖动时看这个数是不是跟着变。
-        Diag.Write($"glass veil alpha={alpha}");
     }
 
     /// <summary>
