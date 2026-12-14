@@ -82,6 +82,7 @@ public partial class SettingsWindow : Window
     {
         ApplyTheme();
         ApplyChrome();
+        RefreshGlassUi();
     }
 
     private void ApplyPlatformChrome()
@@ -283,7 +284,6 @@ public partial class SettingsWindow : Window
         try { GlassToggle.IsChecked = glassable && wanted; }
         finally { _syncingGlass = false; }
         GlassToggle.IsEnabled = glassable;
-        GlassToggle.Opacity = glassable ? 1 : 0.45;
 
         bool usable = glassable && wanted;
         GlassOpacitySlider.IsEnabled = usable;
@@ -722,10 +722,16 @@ public partial class SettingsWindow : Window
 
     private IntPtr ChromeWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == NativeMethods.WM_SETTINGCHANGE && ThemeHelper.MicaAllowed != _glassApplied)
+        if (msg == NativeMethods.WM_SETTINGCHANGE)
         {
-            ApplyTheme();
-            ApplyChrome();
+            // 系统「透明效果」、高对比度、省电模式都可能在这里变，玻璃可用性要跟着重算，
+            // 不然设置页停在前台时改了系统设置，控件状态还是旧的。
+            RefreshGlassUi();
+            if (ThemeHelper.MicaAllowed != _glassApplied)
+            {
+                ApplyTheme();
+                ApplyChrome();
+            }
         }
         return IntPtr.Zero;
     }

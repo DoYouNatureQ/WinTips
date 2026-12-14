@@ -39,7 +39,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
-                    <Grid>
+                    <Grid x:Name="SwitchRoot">
                         <Border x:Name="Track" CornerRadius="10" BorderThickness="1"
                                 Background="Transparent" BorderBrush="{DynamicResource SwitchBorderBrush}"/>
                         <Border x:Name="Thumb" Width="12" Height="12" CornerRadius="6"
@@ -69,6 +69,13 @@
                             <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource SwitchBorderHoverBrush}"/>
                             <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource SwitchThumbHoverBrush}"/>
                         </MultiTrigger>
+                        <!-- 放在最后，禁用时压掉上面的悬停效果：不可用就别再给可点的暗示。 -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Cursor" Value="Arrow"/>
+                            <Setter TargetName="SwitchRoot" Property="Opacity" Value="0.45"/>
+                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource SwitchBorderBrush}"/>
+                            <Setter TargetName="Thumb" Property="Background" Value="{DynamicResource SwitchThumbBrush}"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
