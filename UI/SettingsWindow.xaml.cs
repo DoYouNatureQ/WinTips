@@ -50,6 +50,9 @@ public partial class SettingsWindow : Window
         WireEvents();
         TrySetIcon();
 
+        // 系统「透明效果」可能在本页开着的时候被改掉，每次回到本窗口重算一次可用性。
+        Activated += (_, _) => RefreshGlassUi();
+
         Loc.Changed += RefreshValueLabels;
         ThemeHelper.Changed += OnSystemThemeChanged;
         UpdateChecker.Changed += OnUpdateCheckChanged;
@@ -79,6 +82,7 @@ public partial class SettingsWindow : Window
     {
         ApplyTheme();
         ApplyChrome();
+        RefreshGlassUi();
     }
 
     private void ApplyPlatformChrome()
@@ -119,6 +123,8 @@ public partial class SettingsWindow : Window
         if (StartupHint.Visibility == Visibility.Visible) ShowStartupHint(_lastStartupResult);
         RebuildFontChoices();
         ApplyUpdateState();
+        // 提示文案是代码赋值的，不是 loc:Tr 绑定，切换语言后要跟着重算一次。
+        RefreshGlassUi();
     }
 
     private void ApplyTheme()
@@ -134,6 +140,7 @@ public partial class SettingsWindow : Window
         TipScaleText.Foreground = secondary;
         GlassOpacityLabel.Foreground = secondary;
         GlassOpacityText.Foreground = secondary;
+        GlassHint.Foreground = secondary;
         AnyCopyDesc.Foreground = secondary;
         LanguageDesc.Foreground = secondary;
         LangWindowSwitchDesc.Foreground = secondary;
@@ -208,6 +215,7 @@ public partial class SettingsWindow : Window
     }
 
     private bool _syncingPlacement;
+    private bool _syncingGlass;
 
     private void LoadPlacement()
     {
@@ -264,10 +272,38 @@ public partial class SettingsWindow : Window
 
     private void RefreshGlassUi()
     {
-        bool on = GlassToggle.IsChecked == true;
-        GlassOpacitySlider.IsEnabled = on;
-        GlassOpacityLabel.Opacity = on ? 1 : 0.45;
-        GlassOpacityText.Opacity = on ? 1 : 0.45;
+        // 能不能真的做成玻璃，不只是开关说了算：系统「透明效果」关掉、高对比度、
+        // 省电模式，或者这台机器根本没有可用的模糊实现时，卡片都会退回不透明样式。
+        // 那种情况下开关和滑块调的都是一层不存在的纱，索性显示为关并锁住，不让用户
+        // 拨到空转状态；用户原来的偏好仍留在设置里，条件恢复后照原样显示。
+        bool platformReady = ThemeHelper.GlassPlatformReady;
+        // 复用上面的 platformReady，不再走一遍 GlassAvailable —— 那会把
+        // DwmIsCompositionEnabled 与注册表读各多算一次。
+        bool glassable = platformReady && ThemeHelper.GlassAllowed;
+        bool wanted = AppSettings.Instance.TipGlass;
+
+        _syncingGlass = true;
+        try { GlassToggle.IsChecked = glassable && wanted; }
+        finally { _syncingGlass = false; }
+        GlassToggle.IsEnabled = glassable;
+
+        bool usable = glassable && wanted;
+        GlassOpacitySlider.IsEnabled = usable;
+        GlassOpacityLabel.Opacity = usable ? 1 : 0.45;
+        GlassOpacityText.Opacity = usable ? 1 : 0.45;
+
+        if (usable)
+        {
+            GlassHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        // 几种成因的解法不同，指错了用户会去改一个没用的开关。
+        GlassHint.Text = Loc.T(!platformReady ? "GlassHintNoBackdrop"
+            : ThemeHelper.HighContrast ? "GlassHintHighContrast"
+            : ThemeHelper.BatterySaver ? "GlassHintBatterySaver"
+            : glassable ? "GlassHintToggleOff" : "GlassHintSystemOff");
+        GlassHint.Visibility = Visibility.Visible;
     }
 
     private void ApplyGlass(bool enable)
@@ -348,8 +384,8 @@ public partial class SettingsWindow : Window
 
         TipScaleSlider.ValueChanged += (_, e) => ApplyTipScale(e.NewValue);
 
-        GlassToggle.Checked += (_, _) => ApplyGlass(true);
-        GlassToggle.Unchecked += (_, _) => ApplyGlass(false);
+        GlassToggle.Checked += (_, _) => { if (_syncingGlass) return; ApplyGlass(true); };
+        GlassToggle.Unchecked += (_, _) => { if (_syncingGlass) return; ApplyGlass(false); };
         GlassOpacitySlider.ValueChanged += (_, e) => ApplyGlassOpacity(e.NewValue);
 
         ResetScaleBtn.Click += (_, _) =>
@@ -688,10 +724,16 @@ public partial class SettingsWindow : Window
 
     private IntPtr ChromeWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == NativeMethods.WM_SETTINGCHANGE && ThemeHelper.MicaAllowed != _glassApplied)
+        if (msg == NativeMethods.WM_SETTINGCHANGE)
         {
-            ApplyTheme();
-            ApplyChrome();
+            // 系统「透明效果」、高对比度、省电模式都可能在这里变，玻璃可用性要跟着重算，
+            // 不然设置页停在前台时改了系统设置，控件状态还是旧的。
+            RefreshGlassUi();
+            if (ThemeHelper.MicaAllowed != _glassApplied)
+            {
+                ApplyTheme();
+                ApplyChrome();
+            }
         }
         return IntPtr.Zero;
     }

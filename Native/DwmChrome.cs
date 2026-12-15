@@ -11,6 +11,14 @@ internal static class DwmChrome
     public static bool SupportsBackdrop { get; } =
         SupportsFluent && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 
+    /// <summary>
+    /// 没有 Fluent 外壳（Win10，或设了 WINTIPS_LEGACY_UI）时，系统圆角
+    /// （DWMWA_WINDOW_CORNER_PREFERENCE）一定给直角，窗口得自己画：
+    /// 卡片画成圆角矩形，四角是真透明（透出桌面），边缘由 WPF 抗锯齿，
+    /// 靠分层窗口换逐像素 alpha，顺带拿到自绘玻璃（模糊快照）需要的那层透明。
+    /// </summary>
+    public static bool OwnCorners => !SupportsFluent;
+
     public static bool IsCompositionEnabled()
     {
         try { return NativeMethods.DwmIsCompositionEnabled(out bool enabled) == 0 && enabled; }

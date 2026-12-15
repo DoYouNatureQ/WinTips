@@ -176,13 +176,6 @@ public partial class OsdWindow : Window
 
     private const double GlassStrokeThickness = 1;
 
-    /// <summary>
-    /// 系统圆角（DWMWA_WINDOW_CORNER_PREFERENCE）只有 Win11 认，Win10 上 DWM 一定给直角。
-    /// 这种系统里把窗口换成 WPF 分层窗口，卡片自己画成圆角矩形：四角是真透明（透出桌面），
-    /// 边缘由 WPF 抗锯齿，观感和 Win11 的 DWM 圆角一致，也不必等 DWM 来裁。
-    /// </summary>
-    private static readonly bool OwnCorners = !DwmChrome.SupportsFluent;
-
     /// <summary>缩回时卡片淡到的最低不透明度：留一层底子再随窗口消失，不淡成透明。</summary>
     private const double HideOpacityFloor = 0.9;
 
@@ -203,7 +196,7 @@ public partial class OsdWindow : Window
         InitializeComponent();
         // 分层窗口的样式在窗口句柄一创建就定死了，必须在 InitializeComponent 之后、
         // EnsureHandle 之前切换（WindowStyle 已经是 None，这一句才合法）。
-        if (OwnCorners) AllowsTransparency = true;
+        if (DwmChrome.OwnCorners) AllowsTransparency = true;
         ReloadFont();
         AppFont.Changed += OnUiFontChanged;
         _hideTimer.Tick += (_, _) => HideAnimated();
@@ -404,13 +397,15 @@ public partial class OsdWindow : Window
         // WPF 的透明度。
         bool glass = GlassWanted;
 
-        bool acrylic = !glass && ThemeHelper.AcrylicAllowed &&
+        // 关掉「模糊效果」后不该再给亚克力：那也是一层模糊，
+        // 否则开关关了卡片还是玻璃样子，又是一处看着能用却不对。
+        bool acrylic = !glass && AppSettings.Instance.TipGlass && ThemeHelper.AcrylicAllowed &&
                        DwmChrome.TrySetBackdrop(hwnd, NativeMethods.DWMSBT_TRANSIENTWINDOW);
 
         if (glass) DwmChrome.TrySetBackdrop(hwnd, NativeMethods.DWMSBT_NONE);
 
         // 有系统圆角（Win11）时底色可以直接铺满窗口，四角交给 DWM 裁；Win10 得留透明四角。
-        Root.Background = OwnCorners || acrylic || glass ? Brushes.Transparent : _surfaceBrush;
+        Root.Background = DwmChrome.OwnCorners || acrylic || glass ? Brushes.Transparent : _surfaceBrush;
         ApplyCardLayers(glass, dark);
 
         _glassActive = glass;
@@ -423,10 +418,10 @@ public partial class OsdWindow : Window
 
     /// 玻璃卡片有两套实现：Win11 上系统亚克力兜底，其余情况靠抓桌面快照自己模糊。
     /// 后者纯 GDI，不需要 DWM，只要有逐像素 alpha 就能跑——Win11 是 DWM 给的，
-    /// Win10 是我们把窗口换成分层窗口换来的（见 OwnCorners），所以 Win10 也有模糊。
+    /// Win10 是我们把窗口换成分层窗口换来的（见 DwmChrome.OwnCorners），所以 Win10 也有模糊。
+    /// 能不能用统一问 ThemeHelper，设置页的滑块也看同一个答案。
     private static bool GlassWanted =>
-        (DwmChrome.SupportsBackdrop || OwnCorners) &&
-        ThemeHelper.GlassAllowed && AppSettings.Instance.TipGlass;
+        ThemeHelper.GlassAvailable && AppSettings.Instance.TipGlass;
 
     private void ApplyCardLayers(bool glass, bool dark)
     {
@@ -434,8 +429,8 @@ public partial class OsdWindow : Window
         {
             // 没有玻璃底时，纯色卡片要交给这张带圆角的矩形来画：它才是那个 8px 圆角，
             // Root 是方的。系统圆角可用时照旧铺满窗口，省掉一层不必要的透明合成。
-            GlassImage.Fill = OwnCorners ? _surfaceBrush : null;
-            GlassImage.Visibility = OwnCorners ? Visibility.Visible : Visibility.Collapsed;
+            GlassImage.Fill = DwmChrome.OwnCorners ? _surfaceBrush : null;
+            GlassImage.Visibility = DwmChrome.OwnCorners ? Visibility.Visible : Visibility.Collapsed;
             GlassPlate.Visibility = Visibility.Collapsed;
             return;
         }
@@ -477,8 +472,8 @@ public partial class OsdWindow : Window
         {
             // 抓不到桌面就退回纯色卡片，别留一块只有薄纱的半透明浮动玻璃
             _backdropW = 0;
-            Root.Background = OwnCorners ? Brushes.Transparent : _surfaceBrush;
-            GlassImage.Fill = OwnCorners ? _surfaceBrush : null;
+            Root.Background = DwmChrome.OwnCorners ? Brushes.Transparent : _surfaceBrush;
+            GlassImage.Fill = DwmChrome.OwnCorners ? _surfaceBrush : null;
             return;
         }
 

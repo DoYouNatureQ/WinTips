@@ -27,13 +27,6 @@ public partial class TrayMenuWindow : Window
     private double _taskbarTopPx = double.MaxValue;
     private static TrayMenuWindow? _active;
 
-    /// <summary>
-    /// 系统圆角只有 Win11 有（DWMWA_WINDOW_CORNER_PREFERENCE），Win10 的窗口永远是直角。
-    /// 这种系统里改用 WPF 分层窗口：四角由 alpha 透出桌面，卡片自己带 8px 圆角，
-    /// 顺带也拿到了自绘玻璃（模糊快照）需要的逐像素透明。
-    /// </summary>
-    private static readonly bool OwnCorners = !DwmChrome.SupportsFluent;
-
     private const int GlassBlurRadius = 16;
     private const int GlassBlurPadding = 24;
 
@@ -56,7 +49,7 @@ public partial class TrayMenuWindow : Window
         InitializeComponent();
         // 分层窗口的样式跟着句柄走，必须在 InitializeComponent 之后、ApplyTheme 里的
         // EnsureHandle 之前定下来（WindowStyle 已经是 None，这一句才合法）。
-        if (OwnCorners) AllowsTransparency = true;
+        if (DwmChrome.OwnCorners) AllowsTransparency = true;
         ApplyTheme();
         BuildItems();
 
@@ -105,7 +98,9 @@ public partial class TrayMenuWindow : Window
 
         // Win10 没有系统亚克力：同一份「抓桌面快照自己模糊」的兜底用在这儿，
         // 唯一前提是分层窗口的逐像素透明——正好上面已经打开了。
-        _glassActive = OwnCorners && ThemeHelper.GlassAllowed && AppSettings.Instance.TipGlass;
+        // OwnCorners 为真时 SupportsBackdrop 必假，GlassPlatformReady 也就必为真，
+        // 所以直接与 GlassAllowed 即可：与写 GlassAvailable 等价，只是少一层间接。
+        _glassActive = DwmChrome.OwnCorners && ThemeHelper.GlassAllowed && AppSettings.Instance.TipGlass;
         if (_glassActive)
         {
             Root.BorderThickness = new Thickness(0);
@@ -117,7 +112,7 @@ public partial class TrayMenuWindow : Window
         }
 
         // 有系统圆角时交给 DWM 裁；没有的话窗口是分层窗口，卡片得自己保住 8px 圆角。
-        Root.CornerRadius = new CornerRadius(OwnCorners ? 8 : 0);
+        Root.CornerRadius = new CornerRadius(DwmChrome.OwnCorners ? 8 : 0);
         Root.BorderThickness = new Thickness(0);
         Root.Background = solid;
         HideGlassLayers();
