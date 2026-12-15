@@ -50,7 +50,6 @@ public partial class SettingsWindow : Window
         WireEvents();
         TrySetIcon();
 
-        // 系统「透明效果」可能在本页开着的时候被改掉，每次回到本窗口重算一次可用性。
         Activated += (_, _) => RefreshGlassUi();
 
         Loc.Changed += RefreshValueLabels;
@@ -123,7 +122,6 @@ public partial class SettingsWindow : Window
         if (StartupHint.Visibility == Visibility.Visible) ShowStartupHint(_lastStartupResult);
         RebuildFontChoices();
         ApplyUpdateState();
-        // 提示文案是代码赋值的，不是 loc:Tr 绑定，切换语言后要跟着重算一次。
         RefreshGlassUi();
     }
 
@@ -272,13 +270,7 @@ public partial class SettingsWindow : Window
 
     private void RefreshGlassUi()
     {
-        // 能不能真的做成玻璃，不只是开关说了算：系统「透明效果」关掉、高对比度、
-        // 省电模式，或者这台机器根本没有可用的模糊实现时，卡片都会退回不透明样式。
-        // 那种情况下开关和滑块调的都是一层不存在的纱，索性显示为关并锁住，不让用户
-        // 拨到空转状态；用户原来的偏好仍留在设置里，条件恢复后照原样显示。
         bool platformReady = ThemeHelper.GlassPlatformReady;
-        // 复用上面的 platformReady，不再走一遍 GlassAvailable —— 那会把
-        // DwmIsCompositionEnabled 与注册表读各多算一次。
         bool glassable = platformReady && ThemeHelper.GlassAllowed;
         bool wanted = AppSettings.Instance.TipGlass;
 
@@ -298,7 +290,6 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // 几种成因的解法不同，指错了用户会去改一个没用的开关。
         GlassHint.Text = Loc.T(!platformReady ? "GlassHintNoBackdrop"
             : ThemeHelper.HighContrast ? "GlassHintHighContrast"
             : ThemeHelper.BatterySaver ? "GlassHintBatterySaver"
@@ -726,8 +717,6 @@ public partial class SettingsWindow : Window
     {
         if (msg == NativeMethods.WM_SETTINGCHANGE)
         {
-            // 系统「透明效果」、高对比度、省电模式都可能在这里变，玻璃可用性要跟着重算，
-            // 不然设置页停在前台时改了系统设置，控件状态还是旧的。
             RefreshGlassUi();
             if (ThemeHelper.MicaAllowed != _glassApplied)
             {

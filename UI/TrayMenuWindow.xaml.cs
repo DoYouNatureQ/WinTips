@@ -98,8 +98,6 @@ public partial class TrayMenuWindow : Window
 
         // Win10 没有系统亚克力：同一份「抓桌面快照自己模糊」的兜底用在这儿，
         // 唯一前提是分层窗口的逐像素透明——正好上面已经打开了。
-        // OwnCorners 为真时 SupportsBackdrop 必假，GlassPlatformReady 也就必为真，
-        // 所以直接与 GlassAllowed 即可：与写 GlassAvailable 等价，只是少一层间接。
         _glassActive = DwmChrome.OwnCorners && ThemeHelper.GlassAllowed && AppSettings.Instance.TipGlass;
         if (_glassActive)
         {

@@ -397,8 +397,6 @@ public partial class OsdWindow : Window
         // WPF 的透明度。
         bool glass = GlassWanted;
 
-        // 关掉「模糊效果」后不该再给亚克力：那也是一层模糊，
-        // 否则开关关了卡片还是玻璃样子，又是一处看着能用却不对。
         bool acrylic = !glass && AppSettings.Instance.TipGlass && ThemeHelper.AcrylicAllowed &&
                        DwmChrome.TrySetBackdrop(hwnd, NativeMethods.DWMSBT_TRANSIENTWINDOW);
 
@@ -416,10 +414,6 @@ public partial class OsdWindow : Window
         }
     }
 
-    /// 玻璃卡片有两套实现：Win11 上系统亚克力兜底，其余情况靠抓桌面快照自己模糊。
-    /// 后者纯 GDI，不需要 DWM，只要有逐像素 alpha 就能跑——Win11 是 DWM 给的，
-    /// Win10 是我们把窗口换成分层窗口换来的（见 DwmChrome.OwnCorners），所以 Win10 也有模糊。
-    /// 能不能用统一问 ThemeHelper，设置页的滑块也看同一个答案。
     private static bool GlassWanted =>
         ThemeHelper.GlassAvailable && AppSettings.Instance.TipGlass;
 
